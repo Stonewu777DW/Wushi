@@ -22,18 +22,27 @@ The app is the house for sports bets on NFL, NBA, MLB and NHL. `supabase/functio
    supabase secrets set ODDS_API_KEY=... CRON_SECRET=$(openssl rand -hex 16)
    supabase functions deploy sync-sports --no-verify-jwt
    ```
-2. Enable the `pg_cron` and `pg_net` extensions, store the URL and secret in Vault, and schedule it:
+2. Enable the `pg_cron` and `pg_net` extensions, store the URL and secret in Vault, and schedule both modes:
    ```sql
    select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
    select vault.create_secret('<same CRON_SECRET>', 'cron_secret');
-   select cron.schedule('sync-sports', '0 14 * * *', $$
+   select cron.schedule('sync-sports-odds', '0 14 * * *', $$
      select net.http_post(
-       url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url') || '/functions/v1/sync-sports',
+       url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url') || '/functions/v1/sync-sports?mode=odds',
+       headers := jsonb_build_object('x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret'))
+     );
+   $$);
+   select cron.schedule('sync-sports-scores', '15 * * * *', $$
+     select net.http_post(
+       url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url') || '/functions/v1/sync-sports?mode=scores',
        headers := jsonb_build_object('x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret'))
      );
    $$);
    ```
-   Each run costs 5 Odds API credits per in-season league (3 for odds, 2 for scores); off-season leagues are skipped. Daily is about 150 credits a month per league, so three leagues in season fit the free tier's 500. Lines are only as fresh as the schedule, and a bet locks the line it was placed at, so stale lines are the house's risk. Running more often (every 6 hours with three leagues is about 1,800 a month) needs a paid plan.
+   - `mode=odds` (daily) pulls games and lines from The Odds API: 3 credits per in-season league, about 90 a month each, so four leagues fit the free tier's 500.
+   - `mode=scores` (hourly) reads final scores from ESPN's free, unofficial scoreboard feed, only for games with open bets that started over 4 hours ago, then settles bets. It costs no Odds API credits and does nothing when there is nothing to settle. Games ESPN can't match are returned as `unmatched` in the response.
+   - If ESPN hasn't settled a game 12 hours after kickoff, the next daily run falls back to The Odds API scores (2 credits per league with stuck games).
+   - A bet locks the line it was placed at, so stale lines are the house's risk.
 
 ## How coins work
 

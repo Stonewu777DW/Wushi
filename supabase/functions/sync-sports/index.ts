@@ -1,11 +1,21 @@
-// Pulls games, lines and final scores from The Odds API for each in-season league, then settles finished bets.
-// Run on a schedule (see README). Secrets: ODDS_API_KEY, CRON_SECRET.
+// Two modes, both run on a schedule (see README). Secrets: ODDS_API_KEY, CRON_SECRET.
+//   ?mode=odds   (daily)  games and lines from The Odds API. Scores come from The Odds API only for games
+//                         ESPN failed to settle.
+//   ?mode=scores (hourly) final scores from ESPN's free scoreboard, only for games with open bets that have
+//                         probably finished. Costs no Odds API credits. Then settles bets.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 // Must match SPORTS in src/lib/sports.ts.
 const SPORTS = ['americanfootball_nfl', 'basketball_nba', 'baseball_mlb', 'icehockey_nhl'];
 const BOOKMAKER = 'draftkings'; // preferred book; falls back to the first US book listed
 const API = 'https://api.the-odds-api.com/v4/sports';
+const ESPN: Record<string, string> = {
+  americanfootball_nfl: 'football/nfl',
+  basketball_nba: 'basketball/nba',
+  baseball_mlb: 'baseball/mlb',
+  icehockey_nhl: 'hockey/nhl',
+};
+const GAME_HOURS = 4; // a game that started this long ago is probably over
 
 type Outcome = { name: string; price: number; point?: number };
 type OddsEvent = {
@@ -47,24 +57,72 @@ async function syncSport(db: SupabaseClient, sport: string) {
     );
   });
 
-  const scores = await fetchJson<ScoreEvent[]>(`/${sport}/scores`, { daysFrom: '3' });
-  const finals = scores
-    .filter((s) => s.completed && s.scores)
-    .map((s) => {
-      const score = (team: string) => Number(s.scores!.find((x) => x.name === team)!.score);
-      return { id: s.id, home_score: score(s.home_team), away_score: score(s.away_team), completed: true };
-    });
-
   const gamesRes = await db.from('games').upsert(games);
   if (gamesRes.error) throw gamesRes.error;
   const linesRes = await db.from('game_lines').upsert(lines);
   if (linesRes.error) throw linesRes.error;
-  // Only games we already know about can have bets, so update rather than insert.
-  for (const f of finals) {
-    const { error } = await db.from('games').update(f).eq('id', f.id).eq('completed', false);
-    if (error) throw error;
+  return { sport, games: games.length, lines: lines.length };
+}
+
+type Finished = { id: string; sport: string; home_team: string; away_team: string; commence_time: string };
+
+// Games with open bets that should be over by now but have no final score yet.
+async function unfinishedGames(db: SupabaseClient, hoursAgo: number): Promise<Finished[]> {
+  const cutoff = new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+  const { data, error } = await db
+    .from('games')
+    .select('id, sport, home_team, away_team, commence_time, sports_bets!inner(status)')
+    .eq('completed', false)
+    .eq('sports_bets.status', 'open')
+    .lt('commence_time', cutoff);
+  if (error) throw error;
+  return data;
+}
+
+async function saveFinal(db: SupabaseClient, id: string, home_score: number, away_score: number) {
+  const { error } = await db.from('games').update({ home_score, away_score, completed: true }).eq('id', id).eq('completed', false);
+  if (error) throw error;
+}
+
+const day = (d: Date) => d.toISOString().slice(0, 10).replaceAll('-', '');
+
+// ESPN names teams like The Odds API ("Los Angeles Rams"); a game it can't match is reported, not guessed.
+async function scoresFromEspn(db: SupabaseClient, games: Finished[]) {
+  let settled = 0;
+  const unmatched: string[] = [];
+  for (const sport of new Set(games.map((g) => g.sport))) {
+    const mine = games.filter((g) => g.sport === sport);
+    const times = mine.map((g) => new Date(g.commence_time).getTime());
+    const range = `${day(new Date(Math.min(...times) - 86_400_000))}-${day(new Date(Math.max(...times) + 86_400_000))}`;
+    const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN[sport]}/scoreboard?dates=${range}&limit=300`);
+    if (!res.ok) throw new Error(`ESPN ${sport}: ${res.status}`);
+    const { events } = await res.json();
+    for (const g of mine) {
+      const done = (events ?? []).find((e: any) => {
+        const teams = e.competitions[0].competitors;
+        const home = teams.find((t: any) => t.homeAway === 'home');
+        const away = teams.find((t: any) => t.homeAway === 'away');
+        return e.status.type.completed && home.team.displayName === g.home_team && away.team.displayName === g.away_team
+          && Math.abs(new Date(e.date).getTime() - new Date(g.commence_time).getTime()) < 86_400_000;
+      });
+      if (!done) { unmatched.push(`${g.away_team} @ ${g.home_team}`); continue; }
+      const score = (side: string) => Number(done.competitions[0].competitors.find((t: any) => t.homeAway === side).score);
+      await saveFinal(db, g.id, score('home'), score('away'));
+      settled++;
+    }
   }
-  return { sport, games: games.length, lines: lines.length, finals: finals.length };
+  return { settled, unmatched };
+}
+
+// Fallback: The Odds API scores, only for sports that still have stuck games (2 credits each).
+async function scoresFromOdds(db: SupabaseClient, games: Finished[]) {
+  for (const sport of new Set(games.map((g) => g.sport))) {
+    const scores = await fetchJson<ScoreEvent[]>(`/${sport}/scores`, { daysFrom: '3' });
+    for (const s of scores.filter((s) => s.completed && s.scores)) {
+      const score = (team: string) => Number(s.scores!.find((x) => x.name === team)!.score);
+      await saveFinal(db, s.id, score(s.home_team), score(s.away_team));
+    }
+  }
 }
 
 Deno.serve(async (req) => {
@@ -72,13 +130,23 @@ Deno.serve(async (req) => {
     return new Response('Forbidden', { status: 403 });
   }
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const mode = new URL(req.url).searchParams.get('mode');
+  const out: Record<string, unknown> = {};
 
-  // The /sports listing is free; skipping off-season leagues saves 5 credits each per run.
-  const active = new Set((await fetchJson<{ key: string; active: boolean }[]>('')).filter((s) => s.active).map((s) => s.key));
-  const synced = [];
-  for (const sport of SPORTS.filter((s) => active.has(s))) synced.push(await syncSport(db, sport));
+  if (mode === 'odds') {
+    // The /sports listing is free; skipping off-season leagues saves 3 credits each per run.
+    const active = new Set((await fetchJson<{ key: string; active: boolean }[]>('')).filter((s) => s.active).map((s) => s.key));
+    out.synced = [];
+    for (const sport of SPORTS.filter((s) => active.has(s))) (out.synced as unknown[]).push(await syncSport(db, sport));
+    const stuck = await unfinishedGames(db, 12); // ESPN had half a day to settle these
+    await scoresFromOdds(db, stuck);
+  } else if (mode === 'scores') {
+    Object.assign(out, await scoresFromEspn(db, await unfinishedGames(db, GAME_HOURS)));
+  } else {
+    return new Response('mode must be odds or scores', { status: 400 });
+  }
 
   const settled = await db.rpc('settle_sports_bets');
   if (settled.error) throw settled.error;
-  return Response.json({ synced, settled: settled.data });
+  return Response.json({ ...out, settled: settled.data });
 });
