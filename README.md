@@ -17,7 +17,7 @@ Betting between friends with WuCoins. Expo (React Native) + TypeScript, Supabase
 
 The app is the house for sports bets on NFL, NBA, MLB and NHL. `supabase/functions/sync-sports` pulls games and lines (moneyline, spread, total; DraftKings when listed) and final scores from [The Odds API](https://the-odds-api.com), then settles open bets. To add a league, add its Odds API key to `SPORTS` in `src/lib/sports.ts` and in the function (leagues that can draw, like soccer, need a `draw` outcome first).
 
-1. Get an Odds API key, then set the function's secrets and deploy it (the cron call authenticates with `CRON_SECRET`, not a JWT):
+1. Add three repo secrets: `ODDS_API_KEY`, `SUPABASE_ACCESS_TOKEN` and `CRON_SECRET` (any random string, e.g. `openssl rand -hex 16`). Then run the "Deploy sync-sports" workflow once (it also reruns when the function changes on `main`). Manual equivalent (the cron call authenticates with `CRON_SECRET`, not a JWT):
    ```sh
    supabase secrets set ODDS_API_KEY=... CRON_SECRET=$(openssl rand -hex 16)
    supabase functions deploy sync-sports --no-verify-jwt
