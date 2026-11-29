@@ -25,7 +25,7 @@ The app is the house for sports bets on NFL, NBA, MLB and NHL. `supabase/functio
 2. Enable the `pg_cron` and `pg_net` extensions, store the URL and secret in Vault, and schedule both modes:
    ```sql
    select vault.create_secret('https://dyqqwhckqarqnxeyjyss.supabase.co.supabase.co', 'project_url');
-   select vault.create_secret('Labombomclatyouaremysunshine', 'cron_secret');
+   select vault.create_secret('Lebombomclatyouaremysunshine', 'cron_secret');
    select cron.schedule('sync-sports-odds', '0 14 * * *', $$
      select net.http_post(
        url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url') || '/functions/v1/sync-sports?mode=odds',
