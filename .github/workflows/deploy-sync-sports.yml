@@ -1,0 +1,16 @@
+name: Deploy sync-sports
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/functions/sync-sports/**']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+      - run: supabase secrets set ODDS_API_KEY=${{ secrets.ODDS_API_KEY }} CRON_SECRET=${{ secrets.CRON_SECRET }} --project-ref dyqqwhckqarqnxeyjyss
+      - run: supabase functions deploy sync-sports --no-verify-jwt --project-ref dyqqwhckqarqnxeyjyss
