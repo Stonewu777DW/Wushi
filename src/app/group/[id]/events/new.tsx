@@ -16,6 +16,27 @@ const SPLITS = [
   { label: 'Winner takes all', shares: [1] },
 ];
 
+// The next 7 days as pills; the time is typed, e.g. "7pm", "7:30 pm" or "19:30".
+const nextDays = () => Array.from({ length: 7 }, (_, i) => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + i);
+  return { date: d, label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' }) };
+});
+
+function parseTime(text: string): { h: number; m: number } | null {
+  const t = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i.exec(text.trim());
+  if (!t) return null;
+  let h = Number(t[1]);
+  const m = Number(t[2] ?? 0);
+  const ampm = t[3]?.toLowerCase();
+  if (ampm) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (ampm === 'pm' ? 12 : 0);
+  }
+  return h < 24 && m < 60 ? { h, m } : null;
+}
+
 export default function NewEventScreen() {
   // The Create sheet passes ?kind=golf|poker|other.
   const { id: groupId, kind: kindParam } = useLocalSearchParams<{ id: string; kind?: string }>();
@@ -23,10 +44,16 @@ export default function NewEventScreen() {
   const [kind, setKind] = useState<EventKind>(KINDS.find((k) => k.key === kindParam)?.key ?? 'golf');
   const [buyIn, setBuyIn] = useState('');
   const [shares, setShares] = useState(SPLITS[0].shares);
+  const [days] = useState(nextDays); // computed on open, so "Today" is right even if the app stayed open overnight
+  const [day, setDay] = useState(days[0].date);
+  const [time, setTime] = useState('7pm');
+  const [location, setLocation] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const coins = Number(buyIn);
-  const valid = name.trim().length > 0 && Number.isInteger(coins) && coins > 0;
+  const clock = parseTime(time);
+  const startsAt = clock && new Date(day.getFullYear(), day.getMonth(), day.getDate(), clock.h, clock.m);
+  const valid = name.trim().length > 0 && Number.isInteger(coins) && coins > 0 && startsAt !== null;
   // Preview for a foursome, the common case.
   const preview = payouts((valid ? coins : 100) * 4, shares, 4);
 
@@ -39,6 +66,8 @@ export default function NewEventScreen() {
         event_type: kind,
         buy_in_amount: coins,
         shares: kind === 'poker' ? null : shares,
+        event_starts_at: startsAt!.toISOString(),
+        event_location: location.trim() || null,
       })
       .single<GroupEvent>();
     if (error) return setError(error.message);
@@ -56,6 +85,18 @@ export default function NewEventScreen() {
       </View>
       <TextInput style={ui.input} placeholder="Name, e.g. Saturday at Pebble" placeholderTextColor={placeholder} maxLength={60} value={name} onChangeText={setName} />
       <TextInput style={ui.input} placeholder="Buy-in per player (WuCoins)" placeholderTextColor={placeholder} keyboardType="number-pad" value={buyIn} onChangeText={setBuyIn} />
+
+      <Text style={{ fontWeight: '700' }}>When</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {days.map((d) => (
+          <Pressable key={d.label} onPress={() => setDay(d.date)} style={[ui.pill, d.date === day && ui.pillActive]}>
+            <Text style={d.date === day ? ui.pillActiveText : undefined}>{d.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <TextInput style={ui.input} placeholder="Time, e.g. 7pm or 19:30" placeholderTextColor={placeholder} maxLength={8} value={time} onChangeText={setTime} />
+      {!clock && <Text style={ui.error}>Enter a time like 7pm, 7:30 pm or 19:30.</Text>}
+      <TextInput style={ui.input} placeholder="Location (optional)" placeholderTextColor={placeholder} maxLength={80} value={location} onChangeText={setLocation} />
 
       {kind === 'poker' ? (
         <Text style={ui.muted}>Everyone enters their final chip count and the pot is split in proportion to chips.</Text>

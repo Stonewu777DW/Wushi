@@ -29,8 +29,11 @@ function TopBarRight() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16 }}>
       {group && <WuCoin amount={balance} size={20} />}
-      {/* Notifications land with the Action Queue; the bell is a placeholder for now. */}
-      <Ionicons name="notifications-outline" size={22} color={colors.muted} accessibilityLabel="Notifications" />
+      <Link href="/notifications" asChild>
+        <Pressable accessibilityRole="button" accessibilityLabel="Notifications">
+          <Ionicons name="notifications-outline" size={22} color={colors.text} />
+        </Pressable>
+      </Link>
     </View>
   );
 }
