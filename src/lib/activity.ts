@@ -1,9 +1,9 @@
 // One shared model for Home and My Bets. Friendly bets, sports bets, fantasy bets and events are read
 // from their existing tables and translated here; nothing is stored in this shape.
 import { supabase } from './supabase';
-import type { FantasyBet, FantasyMatchup, FriendlyBet, FriendlyWager, GroupEvent, SportsBet } from './types';
+import type { Bracket, FantasyBet, FantasyMatchup, FriendlyBet, FriendlyWager, GroupEvent, SportsBet } from './types';
 
-export type ActivityType = 'friendly' | 'sports' | 'fantasy' | 'event';
+export type ActivityType = 'friendly' | 'sports' | 'fantasy' | 'event' | 'bracket';
 
 // Same lifecycle for everything; an invitation is the user's RSVP, not a status. For bets: upcoming = still open to bet or not yet played,
 // live = being played, awaiting_result = played or closed but not settled.
@@ -15,7 +15,8 @@ export type ActionRequired =
   | 'confirm_result' // friendly bet result proposed; you may confirm it
   | 'start_event' // you host an event whose start time has passed
   | 'end_event' // you host a live event
-  | 'enter_result'; // you host an event that has ended
+  | 'enter_result' // you host an event that has ended, or a bracket whose picks are locked and not finished
+  | 'make_picks'; // you joined a bracket and have not submitted picks before its deadline
 
 export const ACTION_LABELS: Record<ActionRequired, string> = {
   rsvp: 'RSVP',
@@ -24,6 +25,7 @@ export const ACTION_LABELS: Record<ActionRequired, string> = {
   start_event: 'Start event',
   end_event: 'End event',
   enter_result: 'Enter result',
+  make_picks: 'Make picks',
 };
 
 export type EventRsvp = 'invited' | 'going' | 'declined';
@@ -219,6 +221,42 @@ export function fromFantasyBet(b: FantasyBetRow, now = new Date()): Activity {
   };
 }
 
+export type BracketRow = Bracket & { bracket_players: { user_id: string; picks_submitted_at: string | null; payout: number | null }[] };
+
+// upcoming = picks open; live = picks locked, host entering results; completed = final entered.
+export function fromBracket(b: BracketRow, me: string, now = new Date()): Activity {
+  const locked = new Date(b.picks_deadline) <= now;
+  const status: ActivityStatus = b.status === 'cancelled' ? 'cancelled' : b.status === 'completed' ? 'completed' : locked ? 'live' : 'upcoming';
+  const mine = b.bracket_players.find((p) => p.user_id === me);
+  const host = b.host_id === me;
+  const action: ActionRequired | null =
+    status === 'upcoming' && mine && !mine.picks_submitted_at ? 'make_picks' : status === 'live' && host ? 'enter_result' : null;
+  return {
+    id: b.id,
+    groupId: b.group_id,
+    type: 'bracket',
+    title: b.title,
+    userRole: host ? 'host' : mine ? 'player' : 'none',
+    userPosition: null,
+    rsvp: null,
+    creatorId: b.host_id,
+    participantIds: b.bracket_players.map((p) => p.user_id),
+    status,
+    sortAt: b.picks_deadline,
+    location: null,
+    stake: mine ? b.buy_in : null,
+    buyIn: b.buy_in,
+    result: status === 'completed' && mine ? (mine.payout ? 'won' : 'lost') : null,
+    payout: status === 'completed' && mine ? mine.payout ?? 0 : null,
+    winnerIds: status === 'completed' ? b.bracket_players.filter((p) => (p.payout ?? 0) > 0).map((p) => p.user_id) : [],
+    action,
+    requiresAction: action !== null,
+    actionLabel: action && ACTION_LABELS[action],
+    featured: status !== 'completed' && status !== 'cancelled',
+    deepLink: `/group/${b.group_id}/brackets/${b.id}`,
+  };
+}
+
 async function rows<T>(q: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const { data, error } = await q;
   if (error) throw new Error(error.message);
@@ -228,13 +266,14 @@ async function rows<T>(q: PromiseLike<{ data: unknown; error: { message: string 
 // Everything in the group as Activity, soonest first. RLS still decides what each bet shows
 // (a friendly bet about you is simply not returned). Home and My Bets filter this list.
 export async function fetchActivities(groupId: string, me: string): Promise<Activity[]> {
-  const [friendly, sports, fantasy, events] = await Promise.all([
+  const [friendly, sports, fantasy, events, brackets] = await Promise.all([
     rows<FriendlyRow>(supabase.from('friendly_bets').select('*, friendly_wagers(user_id, side, amount, payout)').eq('group_id', groupId)),
     rows<SportsBetRow>(supabase.from('sports_bets').select('*, games(home_team, away_team, commence_time, completed)').eq('group_id', groupId).eq('user_id', me)),
     rows<FantasyBetRow>(
       supabase.from('fantasy_bets').select('*, fantasy_matchups(week, starts_at, completed, team1_key, team1_name, team2_name)').eq('group_id', groupId).eq('user_id', me),
     ),
     rows<EventRow>(supabase.from('events').select('*, event_players(user_id, payout), event_declines(user_id)').eq('group_id', groupId)),
+    rows<BracketRow>(supabase.from('brackets').select('*, bracket_players(user_id, picks_submitted_at, payout)').eq('group_id', groupId)),
   ]);
   const now = new Date();
   return [
@@ -242,5 +281,6 @@ export async function fetchActivities(groupId: string, me: string): Promise<Acti
     ...sports.map((b) => fromSportsBet(b, now)),
     ...fantasy.map((b) => fromFantasyBet(b, now)),
     ...events.map((e) => fromEvent(e, me)),
+    ...brackets.map((b) => fromBracket(b, me, now)),
   ].sort((a, b) => (a.sortAt ?? '').localeCompare(b.sortAt ?? ''));
 }
