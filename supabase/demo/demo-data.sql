@@ -19,7 +19,7 @@ declare
   b uuid;
   e uuid;
 begin
-  if to_regclass('public.friendly_bets') is null or to_regclass('public.events') is null or to_regclass('public.fantasy_bets') is null then
+  if to_regclass('public.friendly_bets') is null or to_regclass('public.events') is null or to_regclass('public.fantasy_bets') is null or to_regclass('public.brackets') is null then
     raise exception 'Run the database update first, then this file';
   end if;
 
@@ -27,6 +27,7 @@ begin
 
   -- Remove a previous demo. Groups go first (they reference their creator), then the fake accounts.
   delete from settlements where ref_id in (select id from fantasy_bets where group_id in (select id from groups where created_by = any (friends)));
+  delete from settlements where ref_id in (select id from brackets where group_id in (select id from groups where created_by = any (friends)));
   delete from groups where created_by = any (friends);
   delete from fantasy_matchups where league_key = 'demo.l.1';
   delete from auth.users where id = any (friends);
@@ -268,6 +269,44 @@ begin
   perform place_fantasy_bet(g, 'demo.l.1.t2:14', 'spread', 'demo.l.1.t4', 35);
   perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
   perform place_fantasy_bet(g, 'demo.l.1.t1:14', 'under', 'demo.l.1.t1', 25);
+
+  -- Brackets. Open for picks: Kim's 8-team bracket. The friends have picked; real accounts joined and still owe
+  -- picks (Action Queue: make picks).
+  perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
+  select id into e from create_bracket(g, 'Best pizza in town', array['Tony''s', 'Slice House', 'Luigi''s', 'Pie Guys', 'Crust Co', 'Napoli', 'Dough Bros', 'Big Mike''s'], 40, now() + interval '3 days');
+  foreach u in array array[kim, jay, lee] || coalesce(real_users, '{}') loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+    perform join_bracket(e);
+  end loop;
+  perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
+  perform submit_bracket_picks(e, array[1, 4, 5, 8, 1, 5, 1]);
+  perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
+  perform submit_bracket_picks(e, array[2, 3, 6, 7, 3, 7, 7]);
+
+  -- Mid-tournament: a 4-team bracket whose picks are locked and two results are in; the final is next.
+  -- The first real account hosts it (before any real account exists, Jay does), so they have a result to enter.
+  perform set_config('request.jwt.claims', json_build_object('sub', coalesce(first_real, jay))::text, true);
+  select id into e from create_bracket(g, 'Wings eating contest', array['Max', 'Lee', 'Jay', 'Kim'], 25, now() + interval '1 hour');
+  foreach u in array friends || coalesce(real_users, '{}') loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+    perform join_bracket(e);
+  end loop;
+  perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
+  perform submit_bracket_picks(e, array[1, 3, 1]);
+  perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
+  perform submit_bracket_picks(e, array[2, 4, 4]);
+  perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
+  perform submit_bracket_picks(e, array[1, 4, 1]);
+  perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
+  perform submit_bracket_picks(e, array[2, 3, 3]);
+  foreach u in array coalesce(real_users, '{}') loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+    perform submit_bracket_picks(e, array[1, 4, 4]);
+  end loop;
+  update brackets set picks_deadline = now() - interval '1 day' where id = e;
+  perform set_config('request.jwt.claims', json_build_object('sub', coalesce(first_real, jay))::text, true);
+  perform enter_bracket_result(e, 1, 1);
+  perform enter_bracket_result(e, 2, 4);
 
   perform set_config('request.jwt.claims', '', true);
 end $$;

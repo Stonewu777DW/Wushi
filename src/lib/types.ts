@@ -148,6 +148,19 @@ export type GroupEvent = {
   ended_at: string | null; // set by end_event, or on completion
 };
 
+export type Bracket = {
+  id: string;
+  group_id: string;
+  host_id: string;
+  title: string;
+  entrants: string[]; // seed order
+  buy_in: number;
+  picks_deadline: string;
+  status: 'open' | 'completed' | 'cancelled';
+  created_at: string;
+  completed_at: string | null;
+};
+
 export type EventPlayer = { event_id: string; user_id: string; chips: number | null; place: number | null; payout: number | null };
 
 export type GolfRound = {

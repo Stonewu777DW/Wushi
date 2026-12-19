@@ -14,7 +14,7 @@ const TABS: { key: MyBetsTab; label: string; empty: string }[] = [
   { key: 'history', label: 'History', empty: 'No settled bets yet.' },
 ];
 
-const TYPE_LABELS: Record<ActivityType, string> = { friendly: 'Friendly', sports: 'Sports', fantasy: 'Fantasy', event: 'Event' };
+const TYPE_LABELS: Record<ActivityType, string> = { friendly: 'Friendly', sports: 'Sports', fantasy: 'Fantasy', event: 'Event', bracket: 'Bracket' };
 
 const STATUS_LABELS: Record<Activity['status'], string> = {
   upcoming: 'Open', // 'Upcoming' for events, see BetCard
