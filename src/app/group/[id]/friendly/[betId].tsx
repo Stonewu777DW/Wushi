@@ -1,12 +1,13 @@
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Text } from '../../../../lib/Text';
-import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { cancelBet, getBet, listMembers, listWagers, placeWager, proposeResult, confirmResult, timeLeft } from '../../../../lib/friendlyBets';
 import type { BetSide as Side, FriendlyBet, FriendlyWager as Wager } from '../../../../lib/types';
 import { useSession } from '../../../../lib/session';
 import { supabase } from '../../../../lib/supabase';
 import { colors, placeholder, ui } from '../../../../lib/ui';
+import { SubmitButton } from '../../../../lib/SubmitButton';
 import { WuCoin } from '../../../../lib/WuCoin';
 
 export default function FriendlyBetScreen() {
@@ -58,7 +59,7 @@ export default function FriendlyBetScreen() {
       </View>
     );
   }
-  if (!bet) return <View style={ui.screen} />;
+  if (!bet) return <View style={ui.screen}><ActivityIndicator color={colors.accent} /></View>;
 
   const label = (s: Side) => (s === 'a' ? bet.side_a : bet.side_b);
   const name = (id: string) => (id === me ? 'You' : names.get(id) ?? '…');
@@ -72,7 +73,6 @@ export default function FriendlyBetScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[ui.screen, { flexGrow: 1 }]}>
-      <Stack.Screen options={{ title: 'Friendly bet' }} />
       <Text style={ui.title}>{bet.title}</Text>
       <Text style={ui.muted}>
         Line by {name(bet.maker_id)}
@@ -136,10 +136,11 @@ export default function FriendlyBetScreen() {
             <Text style={ui.muted}>Balance</Text>
             <WuCoin amount={balance} size={16} />
           </View>
-          <Pressable style={[ui.button, !amountOk && { opacity: 0.4 }]} disabled={!amountOk}
-            onPress={() => run(() => placeWager(bet.id, side, amountNum))}>
-            <Text style={ui.buttonText}>{amountOk ? `Bet ${amountNum} on ${label(side)}` : amountNum > balance ? 'Not enough WuCoins' : `Enter ${bet.min_wager}–${bet.max_wager}`}</Text>
-          </Pressable>
+          <SubmitButton
+            disabled={!amountOk}
+            label={amountOk ? `Bet ${amountNum} on ${label(side)}` : amountNum > balance ? 'Not enough WuCoins' : `Enter ${bet.min_wager}–${bet.max_wager}`}
+            onPress={() => run(() => placeWager(bet.id, side, amountNum))}
+          />
         </View>
       )}
 
@@ -155,10 +156,7 @@ export default function FriendlyBetScreen() {
             </View>
           )}
           <Text style={ui.muted}>You propose the result once betting closes and another member confirms it. Or cancel now and refund every bet.</Text>
-          <Pressable style={[ui.buttonOutline, { borderColor: colors.danger }]}
-            onPress={() => run(() => cancelBet(bet.id))}>
-            <Text style={[ui.buttonOutlineText, { color: colors.danger }]}>Cancel bet</Text>
-          </Pressable>
+          <SubmitButton variant="danger" label="Cancel bet" onPress={() => run(() => cancelBet(bet.id))} />
         </View>
       )}
 
@@ -175,9 +173,7 @@ export default function FriendlyBetScreen() {
                 <Text style={ui.muted}>Nobody is paid until a member other than the maker confirms it.</Text>
               )}
               {!isMaker && (
-                <Pressable style={ui.button} onPress={() => run(() => confirmResult(bet.id, bet.proposed_side!))}>
-                  <Text style={ui.buttonText}>Confirm: {label(bet.proposed_side)} won</Text>
-                </Pressable>
+                <SubmitButton label={`Confirm: ${label(bet.proposed_side)} won`} onPress={() => run(() => confirmResult(bet.id, bet.proposed_side!))} />
               )}
             </>
           ) : (
@@ -188,9 +184,7 @@ export default function FriendlyBetScreen() {
               <Text>{bet.proposed_side ? 'Change the result' : 'Propose the result'}</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 {(['a', 'b'] as const).map((s) => (
-                  <Pressable key={s} style={[bet.proposed_side === s ? ui.button : ui.buttonOutline, { flex: 1 }]} onPress={() => run(() => proposeResult(bet.id, s))}>
-                    <Text style={bet.proposed_side === s ? ui.buttonText : ui.buttonOutlineText}>{label(s)} won</Text>
-                  </Pressable>
+                  <SubmitButton key={s} variant={bet.proposed_side === s ? 'primary' : 'outline'} style={{ flex: 1 }} label={`${label(s)} won`} onPress={() => run(() => proposeResult(bet.id, s))} />
                 ))}
               </View>
             </>

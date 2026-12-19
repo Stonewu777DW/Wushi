@@ -4,7 +4,7 @@ import type { EventKind } from './types';
 export const KINDS: { key: EventKind; label: string }[] = [
   { key: 'golf', label: 'Golf' },
   { key: 'poker', label: 'Poker' },
-  { key: 'other', label: 'Other' },
+  { key: 'other', label: 'Custom' },
 ];
 export const kindLabel = (k: EventKind) => KINDS.find((x) => x.key === k)!.label;
 

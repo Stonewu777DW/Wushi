@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { SubmitButton } from '../../../lib/SubmitButton';
 import { Text } from '../../../lib/Text';
 import { supabase } from '../../../lib/supabase';
 import { SPORTS } from '../../../lib/sports';
@@ -61,6 +62,7 @@ export default function SportScreen() {
 
   async function placeBet() {
     if (!pick) return;
+    setError(null);
     const { error } = await supabase.rpc('place_sports_bet', {
       p_group: id,
       p_game: pick.game.id,
@@ -89,9 +91,7 @@ export default function SportScreen() {
               <WuCoin amount={toWin(Number(stake), pick.line.price)} size={16} />
             </View>
           )}
-          <Pressable style={ui.button} onPress={placeBet}>
-            <Text style={ui.buttonText}>Place bet</Text>
-          </Pressable>
+          <SubmitButton label="Place bet" disabled={!(Number(stake) > 0)} onPress={placeBet} />
         </View>
       )}
 

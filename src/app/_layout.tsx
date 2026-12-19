@@ -41,8 +41,17 @@ function RootStack() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="groups" options={{ title: 'Groups' }} />
         <Stack.Screen name="create" options={{ title: 'Create', presentation: 'modal' }} />
+        {/* Feature screens push over the tabs. Titles are set here so the header never shows the route path while a screen loads. */}
+        <Stack.Screen name="group/[id]/index" options={{ headerShown: false }} />
         <Stack.Screen name="group/[id]/[sport]" options={{ title: 'Sports bets' }} />
         <Stack.Screen name="group/[id]/fantasy" options={{ title: 'Fantasy Football' }} />
+        <Stack.Screen name="group/[id]/golf" options={{ title: 'Golf' }} />
+        <Stack.Screen name="group/[id]/friendly/index" options={{ title: 'Friendly bets' }} />
+        <Stack.Screen name="group/[id]/friendly/new" options={{ title: 'Make a line' }} />
+        <Stack.Screen name="group/[id]/friendly/[betId]" options={{ title: 'Friendly bet' }} />
+        <Stack.Screen name="group/[id]/events/index" options={{ title: 'Events' }} />
+        <Stack.Screen name="group/[id]/events/new" options={{ title: 'Host an event' }} />
+        <Stack.Screen name="group/[id]/events/[eid]" options={{ title: 'Event' }} />
       </Stack.Protected>
     </Stack>
   );

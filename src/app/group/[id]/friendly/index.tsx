@@ -1,14 +1,14 @@
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { Text } from '../../../../lib/Text';
-import { Link, router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { listBets, listMembers, timeLeft } from '../../../../lib/friendlyBets';
 import type { FriendlyBet } from '../../../../lib/types';
 import { colors, ui } from '../../../../lib/ui';
 
 export default function FriendlyBetsScreen() {
   const { id: groupId } = useLocalSearchParams<{ id: string }>();
-  const [bets, setBets] = useState<FriendlyBet[]>([]);
+  const [bets, setBets] = useState<FriendlyBet[] | null>(null);
   const [names, setNames] = useState(new Map<string, string>());
   const [error, setError] = useState<string | null>(null);
 
@@ -24,16 +24,15 @@ export default function FriendlyBetsScreen() {
 
   return (
     <View style={ui.screen}>
-      <Stack.Screen options={{ title: 'Friendly bets' }} />
       <Pressable style={ui.button} onPress={() => router.push(`/group/${groupId}/friendly/new`)}>
         <Text style={ui.buttonText}>Make a line</Text>
       </Pressable>
       {error && <Text style={ui.error}>{error}</Text>}
       <FlatList
-        data={bets}
+        data={bets ?? []}
         keyExtractor={(b) => b.id}
         contentContainerStyle={{ gap: 10 }}
-        ListEmptyComponent={<Text style={ui.muted}>No bets yet. Make the first line.</Text>}
+        ListEmptyComponent={bets ? <Text style={ui.muted}>No bets yet. Make the first line.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
         renderItem={({ item }) => (
           <Link href={`/group/${groupId}/friendly/${item.id}`} asChild>
             <Pressable style={ui.card}>
