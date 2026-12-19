@@ -2,6 +2,7 @@
 -- fantasy-sync Edge Function, which also calls settle_fantasy_bets().
 -- Lines come from Yahoo's projected points and are locked at the moment a bet is placed.
 -- Every bet pays -110 (win 100 per 110 staked).
+-- Players cannot bet on a matchup their own linked team plays in, on either side.
 
 create type fantasy_market as enum ('spread', 'over', 'under');
 create type fantasy_bet_status as enum ('open', 'won', 'lost', 'push');
@@ -67,6 +68,9 @@ begin
   select * into m from fantasy_matchups where id = p_matchup and starts_at > now();
   if m.id is null then raise exception 'Betting is closed for this matchup'; end if;
   if p_team not in (m.team1_key, m.team2_key) then raise exception 'Team is not in this matchup'; end if;
+  if exists (select 1 from fantasy_teams where user_id = auth.uid() and team_key in (m.team1_key, m.team2_key)) then
+    raise exception 'You cannot bet on your own matchup';
+  end if;
   if m.team1_projected is null or m.team2_projected is null then raise exception 'No line for this matchup yet'; end if;
 
   mine := case when p_team = m.team1_key then m.team1_projected else m.team2_projected end;
