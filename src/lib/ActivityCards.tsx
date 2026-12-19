@@ -134,7 +134,7 @@ export function ActionCard({ a, onDone }: { a: Activity; onDone: () => void }) {
       </View>
       {a.action === 'rsvp' && <Rsvp a={a} onDone={onDone} />}
       {(a.action === 'start_event' || a.action === 'end_event') && <HostControls a={a} onDone={onDone} />}
-      {(a.action === 'propose_result' || a.action === 'confirm_result' || a.action === 'enter_result') && (
+      {(a.action === 'propose_result' || a.action === 'confirm_result' || a.action === 'enter_result' || a.action === 'make_picks') && (
         <OpenButton a={a} label={a.actionLabel!} />
       )}
     </View>
@@ -209,6 +209,35 @@ export function FriendlyCard({ a, now }: { a: Activity; now: number }) {
           {a.userPosition ? `Your pick: ${a.userPosition}` : a.userRole === 'maker' ? 'Your line' : 'No bet yet'}, {a.participantIds.length} in
         </Text>
         {a.stake !== null && <WuCoin amount={a.stake} size={18} />}
+      </View>
+    </Card>
+  );
+}
+
+export const bracketStatus = (a: Activity, now: number) =>
+  a.status === 'upcoming' && a.sortAt ? `Picks lock ${countdown(a.sortAt, now)}`
+  : a.status === 'live' ? 'Picks locked, results coming in'
+  : a.status === 'completed' ? 'Finished'
+  : 'Cancelled, refunded';
+
+export function BracketCard({ a, names, now }: { a: Activity; names: Names; now: number }) {
+  return (
+    <Card kind="bracket" href={a.deepLink as Href}>
+      <View style={styles.head}>
+        <KindIcon kind="bracket" />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700' }}>{a.title}</Text>
+          <Text style={{ color: kinds.bracket.color, fontWeight: '700', fontSize: 13 }}>{bracketStatus(a, now)}</Text>
+        </View>
+        <WuCoin amount={(a.buyIn ?? 0) * a.participantIds.length} size={18} />
+      </View>
+      <View style={styles.foot}>
+        <View style={[styles.head, { flex: 1 }]}>
+          <AvatarStack people={faces(a.participantIds, names)} />
+          <Text style={ui.muted} numberOfLines={1}>
+            {a.userRole === 'none' ? `Buy-in ${a.buyIn}` : a.action === 'make_picks' ? 'Your picks are due' : a.userRole === 'host' ? 'You host' : 'You’re in'}
+          </Text>
+        </View>
       </View>
     </Card>
   );

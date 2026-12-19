@@ -84,7 +84,7 @@ export default function MyBetsScreen() {
 }
 
 function BetCard({ a }: { a: Activity }) {
-  const position = a.userPosition ?? (a.userRole === 'host' ? 'Host' : a.userRole === 'maker' ? 'Maker' : a.type === 'event' ? 'Playing' : null);
+  const position = a.userPosition ?? (a.userRole === 'host' ? 'Host' : a.userRole === 'maker' ? 'Maker' : a.type === 'event' || a.type === 'bracket' ? 'Playing' : null);
   const live = a.status === 'live';
   return (
     <Card kind={a.type} href={a.deepLink as Href} style={live && { borderColor: colors.danger, borderTopColor: colors.danger }}>

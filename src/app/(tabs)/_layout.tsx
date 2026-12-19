@@ -1,9 +1,11 @@
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Text } from '../../lib/Text';
 import { useActiveGroup } from '../../lib/activeGroup';
+import { useSession } from '../../lib/session';
+import { useUnreadCount } from '../../lib/notifications';
 import { colors } from '../../lib/ui';
 import { WuCoin } from '../../lib/WuCoin';
 
@@ -26,12 +28,19 @@ function GroupSwitcher() {
 
 function TopBarRight() {
   const { group, balance } = useActiveGroup();
+  const me = useSession().session!.user.id;
+  const unread = useUnreadCount(group?.id, me);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16 }}>
       {group && <WuCoin amount={balance} size={20} />}
       <Link href="/notifications" asChild>
-        <Pressable accessibilityRole="button" accessibilityLabel="Notifications">
+        <Pressable accessibilityRole="button" accessibilityLabel={unread ? `Notifications, ${unread} new` : 'Notifications'}>
           <Ionicons name="notifications-outline" size={22} color={colors.text} />
+          {unread > 0 && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{unread > 9 ? '9+' : unread}</Text>
+            </View>
+          )}
         </Pressable>
       </Link>
     </View>
@@ -77,3 +86,21 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  badge: {
+    position: 'absolute',
+    top: -5,
+    right: -7,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: colors.bg,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { color: colors.onAccent, fontSize: 10, fontWeight: '800', lineHeight: 12 },
+});

@@ -13,11 +13,11 @@ import { useSession } from '../../lib/session';
 import { GroupForms } from '../../lib/GroupForms';
 import { InstallHint } from '../../lib/InstallHint';
 import { fetchActivities, type Activity } from '../../lib/activity';
-import { ActionCard, EventCard, FriendlyCard, LiveCard, ResultCard, recentResults, useNow, type Names } from '../../lib/ActivityCards';
+import { ActionCard, BracketCard, EventCard, FriendlyCard, LiveCard, ResultCard, recentResults, useNow, type Names } from '../../lib/ActivityCards';
 import { fetchStandings } from '../../lib/leaderboard';
 import { SPORTS } from '../../lib/sports';
 import type { FantasyMatchup, Game, Standing } from '../../lib/types';
-import { colors, ui } from '../../lib/ui';
+import { colors, kinds, ui } from '../../lib/ui';
 import { WuCoin } from '../../lib/WuCoin';
 
 type HomeGame = Pick<Game, 'id' | 'home_team' | 'away_team' | 'commence_time'> & { sport: string };
@@ -253,10 +253,14 @@ export default function HomeScreen() {
               </Card>
             )}
             {featured.slice(0, 8).map((a) =>
-              a.type === 'event'
-                ? <EventCard key={a.id} a={a} names={names} now={now} onDone={onDone} />
-                : <FriendlyCard key={a.id} a={a} now={now} />,
+              a.type === 'event' ? <EventCard key={a.id} a={a} names={names} now={now} onDone={onDone} />
+              : a.type === 'bracket' ? <BracketCard key={a.id} a={a} names={names} now={now} />
+              : <FriendlyCard key={a.id} a={a} now={now} />,
             )}
+            <Tap href={`${base}/brackets` as Href} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="git-network" size={15} color={kinds.bracket.color} />
+              <Text style={ui.link}>All brackets</Text>
+            </Tap>
           </Section>
 
           {SPORTS.map((s) => (

@@ -175,3 +175,14 @@ export type GolfRound = {
 };
 
 export type GolfStanding = { user_id: string; score: number; handicap: number; net: number };
+
+export type BracketPlayer = {
+  bracket_id: string;
+  user_id: string;
+  picks_submitted_at: string | null;
+  score: number | null; // set on completion
+  payout: number | null;
+};
+
+// A pick (bracket_picks) or a host's result (bracket_results): the winning seed of a match.
+export type BracketWin = { match: number; winner: number };

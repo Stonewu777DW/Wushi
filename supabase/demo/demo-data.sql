@@ -308,5 +308,29 @@ begin
   perform enter_bracket_result(e, 1, 1);
   perform enter_bracket_result(e, 2, 4);
 
+  -- Finished: last week's 4-team bracket, scored and paid, so the scoreboard and Recent results show a payout.
+  -- Lee called it; a real account that joined is on the scoreboard too.
+  perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
+  select id into e from create_bracket(g, 'Best burrito', array['El Toro', 'Casa Verde', 'La Palma', 'Burrito Bros'], 20, now() + interval '1 hour');
+  foreach u in array array[lee, kim, mx] || coalesce(real_users[1:1], '{}') loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+    perform join_bracket(e);
+  end loop;
+  perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
+  perform submit_bracket_picks(e, array[1, 3, 3]);
+  perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
+  perform submit_bracket_picks(e, array[2, 3, 2]);
+  perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
+  perform submit_bracket_picks(e, array[1, 4, 1]);
+  foreach u in array coalesce(real_users[1:1], '{}') loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+    perform submit_bracket_picks(e, array[2, 4, 4]);
+  end loop;
+  update brackets set picks_deadline = now() - interval '6 days', created_at = now() - interval '8 days' where id = e;
+  perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
+  perform enter_bracket_result(e, 1, 1);
+  perform enter_bracket_result(e, 2, 3);
+  perform enter_bracket_result(e, 3, 3);
+
   perform set_config('request.jwt.claims', '', true);
 end $$;

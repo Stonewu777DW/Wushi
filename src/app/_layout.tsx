@@ -53,6 +53,9 @@ function RootStack() {
         <Stack.Screen name="group/[id]/events/index" options={{ title: 'Events' }} />
         <Stack.Screen name="group/[id]/events/new" options={{ title: 'Host an event' }} />
         <Stack.Screen name="group/[id]/events/[eid]" options={{ title: 'Event' }} />
+        <Stack.Screen name="group/[id]/brackets/index" options={{ title: 'Brackets' }} />
+        <Stack.Screen name="group/[id]/brackets/new" options={{ title: 'New bracket' }} />
+        <Stack.Screen name="group/[id]/brackets/[bid]" options={{ title: 'Bracket' }} />
       </Stack.Protected>
     </Stack>
   );
