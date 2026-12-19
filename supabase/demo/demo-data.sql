@@ -87,7 +87,7 @@ begin
   perform settle_sports_bets();
 
   -- Friendly bets.
-  -- 1. Resolved: Lee's line on poker night. Counted last month, so last month has an award winner.
+  -- 1. Resolved: Lee's line on poker night, proposed by Lee and confirmed by Kim. Counted last month, so last month has an award winner.
   perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
   select id into b from create_friendly_bet(g, 'Who wins poker night?', 'Kim', 'Anyone else', null, now() + interval '2 days', 'medium');
   perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
@@ -102,7 +102,9 @@ begin
   end loop;
   update friendly_bets set closes_at = now() - interval '1 minute' where id = b;
   perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
-  perform resolve_friendly_bet(b, 'a');
+  perform propose_friendly_bet_result(b, 'a');
+  perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
+  perform confirm_friendly_bet_result(b, 'a');
   update settlements set settled_at = date_trunc('month', now()) - interval '10 days' where ref_id = b;
 
   -- 2. Open, visible to everyone: you can bet on it.
@@ -124,6 +126,22 @@ begin
     perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
     perform place_friendly_wager(b, 'a', 120);
   end if;
+
+  -- 4. Closed, result proposed: Max says "Yes" and is waiting for someone who isn't Max or Jay to confirm.
+  --    Every real account can confirm it from the bet screen.
+  perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
+  select id into b from create_friendly_bet(g, 'Jay finishes the hot wing challenge', 'Finishes', 'Taps out', jay, now() + interval '2 days', 'small');
+  perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
+  perform place_friendly_wager(b, 'a', 40);
+  perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
+  perform place_friendly_wager(b, 'b', 40);
+  foreach u in array coalesce(real_users, '{}') loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+    perform place_friendly_wager(b, 'a', 30);
+  end loop;
+  update friendly_bets set closes_at = now() - interval '1 minute' where id = b;
+  perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
+  perform propose_friendly_bet_result(b, 'a');
 
   -- Events.
   -- Poker night, finished: paid out by chip count.
