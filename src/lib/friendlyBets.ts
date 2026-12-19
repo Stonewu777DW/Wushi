@@ -52,8 +52,12 @@ export const createBet = (args: { groupId: string; title: string; sideA: string;
 export const placeWager = (betId: string, side: BetSide, amount: number) =>
   unwrap<FriendlyWager>(supabase.rpc('place_friendly_wager', { p_bet_id: betId, p_side: side, p_amount: amount }).single());
 
-export const resolveBet = (betId: string, winningSide: BetSide) =>
-  unwrap<FriendlyBet>(supabase.rpc('resolve_friendly_bet', { p_bet_id: betId, p_winning_side: winningSide }).single());
+// The maker proposes the winner once betting closes; another member (not the maker or subject) confirms it, and only then is anyone paid.
+export const proposeResult = (betId: string, winningSide: BetSide) =>
+  unwrap<FriendlyBet>(supabase.rpc('propose_friendly_bet_result', { p_bet_id: betId, p_winning_side: winningSide }).single());
+
+export const confirmResult = (betId: string, winningSide: BetSide) =>
+  unwrap<FriendlyBet>(supabase.rpc('confirm_friendly_bet_result', { p_bet_id: betId, p_winning_side: winningSide }).single());
 
 export const cancelBet = (betId: string) =>
   unwrap<FriendlyBet>(supabase.rpc('cancel_friendly_bet', { p_bet_id: betId }).single());
