@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Text } from '../../lib/Text';
 import { supabase } from '../../lib/supabase';
@@ -10,6 +10,14 @@ import type { Award, FantasyTeam, Standing } from '../../lib/types';
 import { record } from '../../lib/YahooFantasy';
 import { colors, ui } from '../../lib/ui';
 import { WuCoin } from '../../lib/WuCoin';
+import { Card } from '../../lib/Card';
+import { Podium } from '../../lib/Podium';
+import { useSession } from '../../lib/session';
+
+// Your own row stands out so you can find yourself at a glance.
+const styles = StyleSheet.create({
+  me: { backgroundColor: colors.accentDim, borderRadius: 10, borderBottomWidth: 0 },
+});
 
 const PERIODS: { key: Period; label: string }[] = [
   { key: 'month', label: 'This month' },
@@ -19,6 +27,7 @@ const PERIODS: { key: Period; label: string }[] = [
 
 export default function LeaderboardScreen() {
   const { group } = useActiveGroup();
+  const me = useSession().session!.user.id;
   const [period, setPeriod] = useState<Period>('month');
   const [standings, setStandings] = useState<Standing[] | null>(null);
   const [teams, setTeams] = useState<Map<string, FantasyTeam>>(new Map());
@@ -65,10 +74,17 @@ export default function LeaderboardScreen() {
       <FlatList
         data={standings ?? []}
         keyExtractor={(s) => s.user_id}
+        ListHeaderComponent={
+          standings && standings.length > 0 ? (
+            <Card style={{ paddingTop: 20, marginBottom: 8 }}>
+              <Podium top={standings.slice(0, 3)} signed={period !== 'all'} />
+            </Card>
+          ) : undefined
+        }
         renderItem={({ item, index }) => (
-          <View style={[ui.row, { alignItems: 'center' }]}>
+          <View style={[ui.row, { alignItems: 'center', paddingHorizontal: 8 }, item.user_id === me && styles.me]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-              <Text style={ui.muted}>{index + 1}.</Text>
+              <Text style={[ui.number, { color: colors.muted, width: 22 }]}>{index + 1}</Text>
               <Avatar url={item.avatar_url} name={item.name} size={32} />
               <View style={{ flexShrink: 1 }}>
                 <Text>{item.name}</Text>
@@ -84,9 +100,9 @@ export default function LeaderboardScreen() {
         ListFooterComponent={
           awards.length > 0 ? (
             <View style={{ marginTop: 24, gap: 4 }}>
-              <Text style={ui.title}>Hall of fame</Text>
+              <Text style={[ui.heading, { marginBottom: 6 }]}>Hall of fame</Text>
               {awards.map((a) => (
-                <View key={`${a.kind}-${a.period_start}-${a.user_id}`} style={ui.row}>
+                <View key={`${a.kind}-${a.period_start}-${a.user_id}`} style={[ui.row, { alignItems: 'center' }]}>
                   <Text style={a.kind === 'year' ? { fontWeight: '700' } : undefined}>
                     {a.kind === 'year' ? '🏆' : '🏅'} {awardLabel(a)}
                   </Text>

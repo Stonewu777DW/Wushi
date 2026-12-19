@@ -46,10 +46,10 @@ export default function NotificationsScreen() {
       {!data && !error && <ActivityIndicator color={colors.accent} />}
       {data && (
         <>
-          <Text style={{ fontSize: 20, fontWeight: '700' }}>To do</Text>
+          <Text style={ui.heading}>To do</Text>
           {queue.length === 0 && <Text style={ui.muted}>All clear.</Text>}
           {queue.map((a) => <ActionCard key={a.id} a={a} onDone={onDone} />)}
-          <Text style={{ fontSize: 20, fontWeight: '700', marginTop: 12 }}>Recent results</Text>
+          <Text style={[ui.heading, { marginTop: 12 }]}>Recent results</Text>
           {results.length === 0 && <Text style={ui.muted}>No results yet.</Text>}
           {results.map((a) => <ResultCard key={a.id} a={a} names={data.names} />)}
         </>
