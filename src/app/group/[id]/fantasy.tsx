@@ -33,6 +33,7 @@ export default function FantasyScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [matchups, setMatchups] = useState<FantasyMatchup[]>([]);
   const [owners, setOwners] = useState<Map<string, string>>(new Map());
+  const [myTeams, setMyTeams] = useState<Set<string>>(new Set());
   const [bets, setBets] = useState<MyBet[]>([]);
   const [pick, setPick] = useState<BetPick | null>(null);
   const [stake, setStake] = useState('');
@@ -47,6 +48,8 @@ export default function FantasyScreen() {
     }));
     const { data: teams } = await supabase.from('fantasy_teams').select('team_key, user_id').in('user_id', [...nameOf.keys()]);
     setOwners(new Map((teams ?? []).map((t) => [t.team_key as string, nameOf.get(t.user_id)!])));
+    const { data: user } = await supabase.auth.getUser();
+    setMyTeams(new Set((teams ?? []).filter((t) => t.user_id === user.user!.id).map((t) => t.team_key as string)));
 
     const leagues = [...new Set((teams ?? []).map((t) => leagueOf(t.team_key)))];
     const { data, error } = await supabase
@@ -58,7 +61,6 @@ export default function FantasyScreen() {
     setStatus(error?.message ?? null);
     setMatchups((data ?? []) as FantasyMatchup[]);
 
-    const { data: user } = await supabase.auth.getUser();
     const { data: mine } = await supabase
       .from('fantasy_bets')
       .select('*, fantasy_matchups(week, team1_key, team1_name, team2_name)')
@@ -129,6 +131,8 @@ export default function FantasyScreen() {
       )}
       {matchups.map((m) => {
         const open = new Date(m.starts_at).getTime() > now;
+        // No betting on a matchup you play in: you could throw it.
+        const mine = myTeams.has(m.team1_key) || myTeams.has(m.team2_key);
         return (
           <View key={m.id} style={ui.card}>
             <Text style={ui.muted}>{m.league_name} · Week {m.week} · {open ? `locks ${new Date(m.starts_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}` : 'in progress'}</Text>
@@ -143,7 +147,7 @@ export default function FantasyScreen() {
                     {open ? `proj ${t.projected ?? '–'}` : `${t.points} pts`}
                   </Text>
                 </View>
-                {open && t.projected !== null && t.other !== null && (
+                {open && !mine && t.projected !== null && t.other !== null && (
                   <View style={{ flexDirection: 'row', gap: 6 }}>
                     {option(m, 'spread', t, half(t.other - t.projected), spread(half(t.other - t.projected)))}
                     {option(m, 'over', t, half(t.projected), `O ${half(t.projected)}`)}
@@ -152,6 +156,7 @@ export default function FantasyScreen() {
                 )}
               </View>
             ))}
+            {open && mine && <Text style={ui.muted}>You can't bet on a matchup your own team is in.</Text>}
             {pick?.matchup.id === m.id && (
               <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderColor: colors.accent }}>
                 <Text style={{ fontWeight: '700' }}>{label(pick.market, pick.team === pick.matchup.team1_key ? pick.matchup.team1_name : pick.matchup.team2_name, pick.point)} (-110)</Text>
