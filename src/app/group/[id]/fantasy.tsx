@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { SubmitButton } from '../../../lib/SubmitButton';
 import { Text } from '../../../lib/Text';
 import { supabase } from '../../../lib/supabase';
 import type { FantasyBet, FantasyMatchup } from '../../../lib/types';
@@ -72,8 +73,9 @@ export default function FantasyScreen() {
   }, [id]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  const REFRESHING = 'Refreshing from Yahoo…';
   async function refresh() {
-    setStatus('Refreshing from Yahoo…');
+    setStatus(REFRESHING);
     const { error } = await supabase.functions.invoke('fantasy-sync');
     setStatus(error ? error.message : null);
     load();
@@ -113,10 +115,9 @@ export default function FantasyScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
-      <Stack.Screen options={{ title: 'Fantasy Football' }} />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={ui.muted}>Yahoo matchups · all bets pay -110</Text>
-        <Pressable onPress={refresh}>
+        <Pressable disabled={status === REFRESHING} onPress={refresh}>
           <Text style={ui.link}>Refresh</Text>
         </Pressable>
       </View>
@@ -172,9 +173,7 @@ export default function FantasyScreen() {
                   <Pressable style={[ui.buttonOutline, { flex: 1 }]} onPress={() => setPick(null)}>
                     <Text style={ui.buttonOutlineText}>Cancel</Text>
                   </Pressable>
-                  <Pressable style={[ui.button, { flex: 2 }]} onPress={placeBet}>
-                    <Text style={ui.buttonText}>Place bet</Text>
-                  </Pressable>
+                  <SubmitButton label="Place bet" style={{ flex: 2 }} disabled={!(Number(stake) > 0)} onPress={placeBet} />
                 </View>
               </View>
             )}

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from '../../../../lib/Text';
 import { supabase } from '../../../../lib/supabase';
 import { KINDS, ordinal, payouts } from '../../../../lib/events';
 import type { EventKind, GroupEvent } from '../../../../lib/types';
 import { colors, placeholder, ui } from '../../../../lib/ui';
 import { WuCoin } from '../../../../lib/WuCoin';
+import { SubmitButton } from '../../../../lib/SubmitButton';
 
 // Payout shares by place. Places past the end of the list get nothing.
 const SPLITS = [
@@ -16,9 +17,10 @@ const SPLITS = [
 ];
 
 export default function NewEventScreen() {
-  const { id: groupId } = useLocalSearchParams<{ id: string }>();
+  // The Create sheet passes ?kind=golf|poker|other.
+  const { id: groupId, kind: kindParam } = useLocalSearchParams<{ id: string; kind?: string }>();
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<EventKind>('golf');
+  const [kind, setKind] = useState<EventKind>(KINDS.find((k) => k.key === kindParam)?.key ?? 'golf');
   const [buyIn, setBuyIn] = useState('');
   const [shares, setShares] = useState(SPLITS[0].shares);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +31,7 @@ export default function NewEventScreen() {
   const preview = payouts((valid ? coins : 100) * 4, shares, 4);
 
   async function create() {
+    setError(null);
     const { data, error } = await supabase
       .rpc('create_event', {
         g: groupId,
@@ -44,7 +47,6 @@ export default function NewEventScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
-      <Stack.Screen options={{ title: 'Host an event' }} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {KINDS.map((k) => (
           <Pressable key={k.key} onPress={() => setKind(k.key)} style={[ui.pill, kind === k.key && ui.pillActive]}>
@@ -83,9 +85,7 @@ export default function NewEventScreen() {
       )}
 
       {error && <Text style={ui.error}>{error}</Text>}
-      <Pressable style={[ui.button, !valid && { opacity: 0.4 }]} disabled={!valid} onPress={create}>
-        <Text style={ui.buttonText}>Create</Text>
-      </Pressable>
+      <SubmitButton label="Create" disabled={!valid} onPress={create} />
     </ScrollView>
   );
 }

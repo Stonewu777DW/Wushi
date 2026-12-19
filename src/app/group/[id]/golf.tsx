@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { SubmitButton } from '../../../lib/SubmitButton';
 import { Text } from '../../../lib/Text';
 import { useSession } from '../../../lib/session';
 import { supabase } from '../../../lib/supabase';
@@ -58,7 +59,6 @@ export default function GolfScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
-      <Stack.Screen options={{ title: 'Golf' }} />
       <View style={ui.card}>
         <Text style={{ fontWeight: '700' }}>Log a round</Text>
         <TextInput style={ui.input} placeholder="Course" placeholderTextColor={placeholder} maxLength={60} value={form.course} onChangeText={(course) => setForm({ ...form, course })} />
@@ -67,9 +67,7 @@ export default function GolfScreen() {
           <TextInput style={[ui.input, { flex: 1, minWidth: 0 }]} placeholder="Score" placeholderTextColor={placeholder} keyboardType="number-pad" value={form.score} onChangeText={(score) => setForm({ ...form, score })} />
         </View>
         {error && <Text style={ui.error}>{error}</Text>}
-        <Pressable style={ui.button} onPress={save}>
-          <Text style={ui.buttonText}>Save round</Text>
-        </Pressable>
+        <SubmitButton label="Save round" disabled={!form.course.trim() || !form.score} onPress={save} />
       </View>
 
       <Text style={ui.title}>Handicaps</Text>

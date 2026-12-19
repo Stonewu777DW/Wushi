@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Text } from '../../../../lib/Text';
 import { useSession } from '../../../../lib/session';
@@ -7,6 +7,7 @@ import { supabase } from '../../../../lib/supabase';
 import { chipPayout, kindLabel, memberNames, ordinal, payouts } from '../../../../lib/events';
 import type { EventPlayer, GolfStanding, GroupEvent } from '../../../../lib/types';
 import { colors, placeholder, ui } from '../../../../lib/ui';
+import { SubmitButton } from '../../../../lib/SubmitButton';
 import { WuCoin } from '../../../../lib/WuCoin';
 
 // One line in the results list, whatever the event kind.
@@ -54,7 +55,7 @@ export default function EventScreen() {
     load();
   }
 
-  if (!e) return null;
+  if (!e) return <View style={ui.screen}><ActivityIndicator color={colors.accent} /></View>;
 
   const open = e.status === 'open';
   const isHost = e.host_id === me;
@@ -139,9 +140,7 @@ export default function EventScreen() {
       {error && <Text style={ui.error}>{error}</Text>}
 
       {open && !joined && (
-        <Pressable style={ui.button} onPress={() => run('join_event', { e_id: eid })}>
-          <Text style={ui.buttonText}>Buy in for {e.buy_in}</Text>
-        </Pressable>
+        <SubmitButton label={`Buy in for ${e.buy_in}`} onPress={() => run('join_event', { e_id: eid })} />
       )}
 
       {open && e.kind === 'golf' && joined && !myRound && (
@@ -153,14 +152,12 @@ export default function EventScreen() {
             <TextInput style={[ui.input, { flex: 1, minWidth: 0 }]} placeholder="Par" placeholderTextColor={placeholder} keyboardType="number-pad" value={round.par} onChangeText={(par) => setRound({ ...round, par })} />
             <TextInput style={[ui.input, { flex: 1, minWidth: 0 }]} placeholder="Your score" placeholderTextColor={placeholder} keyboardType="number-pad" value={round.score} onChangeText={(score) => setRound({ ...round, score })} />
           </View>
-          <Pressable
-            style={ui.button}
+          <SubmitButton
+            label="Save round"
             onPress={() =>
               run('record_golf_round', { g: groupId, course_name: round.course.trim(), course_par: Number(round.par), round_score: Number(round.score), for_event: eid })
             }
-          >
-            <Text style={ui.buttonText}>Save round</Text>
-          </Pressable>
+          />
         </View>
       )}
 
@@ -206,31 +203,24 @@ export default function EventScreen() {
       })}
 
       {open && isHost && ready && (
-        <Pressable
-          style={ui.button}
+        <SubmitButton
+          label="Pay out"
           onPress={() =>
             e.kind === 'poker'
               ? run('complete_poker_event', { e_id: eid })
               : run('complete_event', { e_id: eid, ranked: e.kind === 'golf' ? standings.map((s) => s.user_id) : ranked })
           }
-        >
-          <Text style={ui.buttonText}>Pay out</Text>
-        </Pressable>
+        />
       )}
       {open && joined && (
-        <Pressable style={ui.buttonOutline} onPress={() => run('leave_event', { e_id: eid })}>
-          <Text style={ui.buttonOutlineText}>Leave and get {e.buy_in} back</Text>
-        </Pressable>
+        <SubmitButton variant="outline" label={`Leave and get ${e.buy_in} back`} onPress={() => run('leave_event', { e_id: eid })} />
       )}
       {open && isHost && (
-        <Pressable
-          style={[ui.buttonOutline, { borderColor: colors.danger }]}
-          onPress={() => (confirmCancel ? run('cancel_event', { e_id: eid }) : setConfirmCancel(true))}
-        >
-          <Text style={[ui.buttonOutlineText, { color: colors.danger }]}>
-            {confirmCancel ? 'Tap again to cancel and refund everyone' : 'Cancel event'}
-          </Text>
-        </Pressable>
+        <SubmitButton
+          variant="danger"
+          label={confirmCancel ? 'Tap again to cancel and refund everyone' : 'Cancel event'}
+          onPress={async () => (confirmCancel ? run('cancel_event', { e_id: eid }) : setConfirmCancel(true))}
+        />
       )}
     </ScrollView>
   );

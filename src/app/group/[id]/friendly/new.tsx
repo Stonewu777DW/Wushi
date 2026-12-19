@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Text } from '../../../../lib/Text';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { createBet, listBets, listMembers, MAX_LIVE_BETS, type Member } from '../../../../lib/friendlyBets';
 import { useSession } from '../../../../lib/session';
 import type { FriendlyBet } from '../../../../lib/types';
 import { colors, placeholder, ui } from '../../../../lib/ui';
+import { SubmitButton } from '../../../../lib/SubmitButton';
 
 const DAY = 86_400_000;
 // Longer bets pay the maker more for a good line, so the length is a deliberate choice.
@@ -49,6 +50,7 @@ export default function NewFriendlyBet() {
   }, [groupId, me]);
 
   async function submit() {
+    setError(null);
     try {
       const bet = await createBet({
         groupId,
@@ -68,7 +70,6 @@ export default function NewFriendlyBet() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[ui.screen, { flexGrow: 1 }]}>
-      <Stack.Screen options={{ title: 'Make a line' }} />
       <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="e.g. Will Mike shoot under 90 Saturday?"
         value={title} onChangeText={setTitle} maxLength={120} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -116,10 +117,8 @@ export default function NewFriendlyBet() {
           ? `You already have ${MAX_LIVE_BETS} live bets in this group. Settle or cancel one to make another.`
           : `Live bets: ${liveBets} of ${MAX_LIVE_BETS}`}
       </Text>
-      <Pressable style={[ui.button, liveBets >= MAX_LIVE_BETS && { opacity: 0.4 }]} disabled={liveBets >= MAX_LIVE_BETS} onPress={submit}>
-        <Text style={ui.buttonText}>Post line</Text>
-      </Pressable>
       {error && <Text style={ui.error}>{error}</Text>}
+      <SubmitButton label="Post line" disabled={!title.trim() || liveBets >= MAX_LIVE_BETS} onPress={submit} />
     </ScrollView>
   );
 }

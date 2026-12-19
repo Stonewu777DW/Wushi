@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
-import { Link, router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
+import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Text } from '../../../../lib/Text';
 import { useSession } from '../../../../lib/session';
 import { supabase } from '../../../../lib/supabase';
@@ -16,7 +16,7 @@ const STATUS = { open: 'Open', completed: 'Paid out', cancelled: 'Cancelled, ref
 export default function EventsScreen() {
   const { id: groupId } = useLocalSearchParams<{ id: string }>();
   const me = useSession().session!.user.id;
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState<Row[] | null>(null);
   const [names, setNames] = useState(new Map<string, string>());
   const [error, setError] = useState<string | null>(null);
 
@@ -38,7 +38,6 @@ export default function EventsScreen() {
 
   return (
     <View style={ui.screen}>
-      <Stack.Screen options={{ title: 'Events' }} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Pressable style={[ui.button, { flex: 1 }]} onPress={() => router.push(`/group/${groupId}/events/new`)}>
           <Text style={ui.buttonText}>Host an event</Text>
@@ -49,10 +48,10 @@ export default function EventsScreen() {
       </View>
       {error && <Text style={ui.error}>{error}</Text>}
       <FlatList
-        data={rows}
+        data={rows ?? []}
         keyExtractor={(e) => e.id}
         contentContainerStyle={{ gap: 10 }}
-        ListEmptyComponent={<Text style={ui.muted}>No events yet. Playing golf or poker? Host one.</Text>}
+        ListEmptyComponent={rows ? <Text style={ui.muted}>No events yet. Playing golf or poker? Host one.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
         renderItem={({ item }) => {
           const players = item.event_players[0]?.count ?? 0;
           return (
