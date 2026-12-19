@@ -142,6 +142,10 @@ export type GroupEvent = {
   status: 'open' | 'completed' | 'cancelled';
   created_at: string;
   completed_at: string | null;
+  starts_at: string;
+  location: string | null;
+  started_at: string | null; // set by start_event
+  ended_at: string | null; // set by end_event, or on completion
 };
 
 export type EventPlayer = { event_id: string; user_id: string; chips: number | null; place: number | null; payout: number | null };
