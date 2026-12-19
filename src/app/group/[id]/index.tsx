@@ -104,6 +104,11 @@ export default function GroupScreen() {
           </Pressable>
         </Link>
       ))}
+      <Link href={`/group/${id}/fantasy`} asChild>
+        <Pressable style={ui.button}>
+          <Text style={ui.buttonText}>Bet on Fantasy Football</Text>
+        </Pressable>
+      </Link>
       <Link href={`/group/${id}/events`} asChild>
         <Pressable style={ui.button}>
           <Text style={ui.buttonText}>Events</Text>
