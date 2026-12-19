@@ -93,6 +93,7 @@ export type FantasyBet = {
   status: 'open' | 'won' | 'lost' | 'push';
   created_at: string;
   settled_at: string | null;
+};
 
 export type BetSide = 'a' | 'b';
 
