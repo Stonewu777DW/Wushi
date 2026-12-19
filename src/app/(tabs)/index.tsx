@@ -1,9 +1,13 @@
-import { useCallback, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Link, useFocusEffect, type Href } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useFocusEffect, type Href } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Text } from '../../lib/Text';
 import { supabase } from '../../lib/supabase';
-import { Avatar } from '../../lib/Avatar';
+import { Card, Section, Tap } from '../../lib/Card';
+import { Podium } from '../../lib/Podium';
+import { TeamBadge } from '../../lib/TeamBadge';
+import { nickname } from '../../lib/teams';
 import { useActiveGroup } from '../../lib/activeGroup';
 import { useSession } from '../../lib/session';
 import { GroupForms } from '../../lib/GroupForms';
@@ -64,41 +68,29 @@ async function fetchHome(groupId: string, me: string): Promise<HomeData> {
   return { activities, games: (games.data ?? []) as HomeGame[], matchups, standings };
 }
 
-function Section({ title, href, children }: { title: string; href?: Href; children: ReactNode }) {
-  return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <Text style={{ fontSize: 20, fontWeight: '700' }}>{title}</Text>
-        {href && <Link href={href} style={ui.link}>See all</Link>}
-      </View>
-      {children}
-    </View>
-  );
-}
-
-// Link asChild passes style straight to the DOM on web, so Pressables under it need a single style object.
-const styles = StyleSheet.create({
-  gameCard: { ...StyleSheet.flatten(ui.card), width: 180 },
-});
-
 const gameTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
-function GameRow({ title, href, empty, cards }: { title: string; href: Href; empty: string; cards: { id: string; top: string; bottom: string; at: string }[] }) {
+type GameCard = { id: string; top: string; bottom: string; at: string };
+
+// Horizontal row of matchups: team badge + name per line, kickoff underneath.
+function GameRow({ title, href, empty, cards, kind }: { title: string; href: Href; empty: string; cards: GameCard[]; kind: 'sports' | 'fantasy' }) {
   return (
     <Section title={title} href={href}>
       {cards.length === 0 ? (
         <Text style={ui.muted}>{empty}</Text>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
           {cards.map((c) => (
-            <Link key={c.id} href={href} asChild>
-              <Pressable style={styles.gameCard}>
-                <Text numberOfLines={1} style={{ fontWeight: '600' }}>{c.top}</Text>
-                <Text numberOfLines={1} style={{ fontWeight: '600' }}>{c.bottom}</Text>
-                <Text style={ui.muted}>{gameTime(c.at)}</Text>
-              </Pressable>
-            </Link>
+            <Card key={c.id} href={href} style={{ width: 172, gap: 10 }}>
+              {[c.top, c.bottom].map((name, i) => (
+                <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <TeamBadge name={name} size={28} />
+                  <Text numberOfLines={1} style={{ fontWeight: '700', flex: 1 }}>{kind === 'sports' ? nickname(name) : name}</Text>
+                </View>
+              ))}
+              <Text style={[ui.muted, { fontSize: 13 }]}>{gameTime(c.at)}</Text>
+            </Card>
           ))}
         </ScrollView>
       )}
@@ -106,8 +98,66 @@ function GameRow({ title, href, empty, cards }: { title: string; href: Href; emp
   );
 }
 
+const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10 < 4 ? n % 10 : 0]}`;
+
+// The first thing on Home: your stack, where you stand this month and how the month is going.
+// Rises in once on load (skipped with reduce motion) and opens the leaderboard.
+function Hero({ balance, standings, me }: { balance: number; standings: Standing[]; me: string }) {
+  const rank = standings.findIndex((s) => s.user_id === me) + 1;
+  const month = standings.find((s) => s.user_id === me)?.balance ?? 0;
+  const enter = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (reduce) return enter.setValue(1);
+      Animated.timing(enter, { toValue: 1, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start();
+    });
+  }, [enter]);
+  return (
+    <Animated.View style={{ opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
+      <Tap href="/leaderboard" style={styles.hero} label="Your WuCoins and rank">
+        <View style={styles.heroChip}><WuCoin size={132} /></View>
+        <Text style={[ui.muted, { fontWeight: '600' }]}>Your stack</Text>
+        <Text style={[ui.number, styles.heroBalance]}>{balance.toLocaleString()}</Text>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+          <View style={[styles.stat, { backgroundColor: month < 0 ? colors.dangerDim : colors.accentDim }]}>
+            <Text style={[ui.number, { fontSize: 14, color: month < 0 ? colors.danger : colors.accent }]}>
+              {month > 0 ? '+' : ''}{month.toLocaleString()}
+            </Text>
+            <Text style={{ fontSize: 14, color: colors.muted }}>this month</Text>
+          </View>
+          {rank > 0 && (
+            <View style={[styles.stat, { backgroundColor: colors.raised }]}>
+              <Ionicons name="trophy" size={14} color={colors.accent} />
+              <Text style={[ui.number, { fontSize: 14 }]}>{ordinal(rank)}</Text>
+              <Text style={{ fontSize: 14, color: colors.muted }}>of {standings.length}</Text>
+            </View>
+          )}
+        </View>
+      </Tap>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: {
+    borderRadius: 22,
+    padding: 20,
+    paddingTop: 18,
+    gap: 2,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 204, 0, 0.35)',
+    backgroundColor: colors.surface,
+    backgroundImage: 'radial-gradient(circle at 92% 8%, rgba(255, 204, 0, 0.30) 0%, rgba(255, 204, 0, 0.06) 45%, rgba(0, 0, 0, 0) 70%), linear-gradient(180deg, #1a1a1a 0%, #0c0c0c 100%)',
+    boxShadow: '0 10px 40px rgba(255, 204, 0, 0.10)',
+  },
+  heroChip: { position: 'absolute', right: -26, top: -22, transform: [{ rotate: '-14deg' }], opacity: 0.95 },
+  heroBalance: { fontSize: 52, letterSpacing: -2, lineHeight: 58 },
+  stat: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+});
+
 export default function HomeScreen() {
-  const { group, loading, reload: reloadGroups } = useActiveGroup();
+  const { group, balance, loading, reload: reloadGroups } = useActiveGroup();
   const { session } = useSession();
   const me = session!.user.id; // tabs are only mounted when signed in
   const now = useNow();
@@ -163,8 +213,8 @@ export default function HomeScreen() {
     (data?.games ?? [])
       .filter((g) => g.sport === sport)
       .slice(0, 10)
-      .map((g) => ({ id: g.id, top: g.away_team, bottom: `@ ${g.home_team}`, at: g.commence_time }));
-  const fantasyCards = (data?.matchups ?? []).map((m) => ({ id: m.id, top: m.team1_name, bottom: `vs ${m.team2_name}`, at: m.starts_at }));
+      .map((g) => ({ id: g.id, top: g.away_team, bottom: g.home_team, at: g.commence_time }));
+  const fantasyCards = (data?.matchups ?? []).map((m) => ({ id: m.id, top: m.team1_name, bottom: m.team2_name, at: m.starts_at }));
 
   return (
     <ScrollView
@@ -173,15 +223,17 @@ export default function HomeScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
     >
       {error && (
-        <Pressable onPress={refresh} style={ui.card}>
+        <Card onPress={refresh}>
           <Text style={ui.error}>{error}</Text>
           <Text style={ui.link}>Tap to retry</Text>
-        </Pressable>
+        </Card>
       )}
       {!data && !error && <ActivityIndicator color={colors.accent} />}
 
       {data && (
         <>
+          <Hero balance={balance} standings={data.standings} me={me} />
+
           {queue.length > 0 && (
             <Section title="To do">
               {queue.map((a) => <ActionCard key={a.id} a={a} onDone={onDone} />)}
@@ -196,11 +248,9 @@ export default function HomeScreen() {
 
           <Section title="Group activity" href={`${base}/events` as Href}>
             {featured.length === 0 && (
-              <Link href={`${base}/friendly/new` as Href} asChild>
-                <Pressable style={ui.card}>
-                  <Text style={ui.muted}>Nothing on yet. Make a line, or tap + to host an event.</Text>
-                </Pressable>
-              </Link>
+              <Card href={`${base}/friendly/new` as Href}>
+                <Text style={ui.muted}>Nothing on yet. Make a line, or tap + to host an event.</Text>
+              </Card>
             )}
             {featured.slice(0, 8).map((a) =>
               a.type === 'event'
@@ -211,9 +261,9 @@ export default function HomeScreen() {
 
           {SPORTS.map((s) => (
             <View key={s.key} style={{ gap: 24 }}>
-              <GameRow title={s.label} href={`${base}/${s.key}` as Href} empty={`No ${s.label} games with lines this week.`} cards={gameCards(s.key)} />
+              <GameRow title={s.label} href={`${base}/${s.key}` as Href} empty={`No ${s.label} games with lines this week.`} cards={gameCards(s.key)} kind="sports" />
               {s.key === 'americanfootball_nfl' && (
-                <GameRow title="Fantasy Football" href={`${base}/fantasy` as Href} empty="No fantasy matchups. Link your Yahoo team." cards={fantasyCards} />
+                <GameRow title="Fantasy Football" href={`${base}/fantasy` as Href} empty="No fantasy matchups. Link your Yahoo team." cards={fantasyCards} kind="fantasy" />
               )}
             </View>
           ))}
@@ -224,18 +274,10 @@ export default function HomeScreen() {
             </Section>
           )}
 
-          <Section title="Leaderboard" href="/leaderboard">
-            <Text style={ui.muted}>This month</Text>
-            {data.standings.slice(0, 3).map((s, i) => (
-              <View key={s.user_id} style={[ui.row, { alignItems: 'center' }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Text style={ui.muted}>{i + 1}.</Text>
-                  <Avatar url={s.avatar_url} name={s.name} size={28} />
-                  <Text>{s.name}</Text>
-                </View>
-                <WuCoin amount={s.balance} size={16} signed />
-              </View>
-            ))}
+          <Section title="Leaderboard this month" href="/leaderboard">
+            <Card href="/leaderboard" style={{ paddingTop: 18 }}>
+              <Podium top={data.standings.slice(0, 3)} signed compact />
+            </Card>
           </Section>
         </>
       )}

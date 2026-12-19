@@ -45,7 +45,7 @@ export function SubmitButton({
       accessibilityRole="button"
       disabled={disabled || busy}
       onPress={press}
-      style={[v.box, (disabled || busy) && { opacity: 0.4 }, style]}
+      style={({ pressed }) => [v.box, pressed && { transform: [{ scale: 0.97 }] }, (disabled || busy) && { opacity: 0.4 }, style]}
     >
       {busy ? <ActivityIndicator color={v.spinner} /> : <Text style={v.text}>{label}</Text>}
     </Pressable>

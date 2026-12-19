@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
-import { router, useFocusEffect, type Href } from 'expo-router';
+import { useFocusEffect, type Href } from 'expo-router';
 import { Text } from '../../lib/Text';
 import { useActiveGroup } from '../../lib/activeGroup';
 import { useSession } from '../../lib/session';
-import { fetchActivities, myBetsTab, type Activity, type ActivityType, type MyBetsTab } from '../../lib/activity';
-import { colors, ui } from '../../lib/ui';
+import { fetchActivities, myBetsTab, type Activity, type MyBetsTab } from '../../lib/activity';
+import { Card, KindIcon } from '../../lib/Card';
+import { colors, kinds, ui } from '../../lib/ui';
 import { WuCoin } from '../../lib/WuCoin';
 
 const TABS: { key: MyBetsTab; label: string; empty: string }[] = [
@@ -13,8 +14,6 @@ const TABS: { key: MyBetsTab; label: string; empty: string }[] = [
   { key: 'awaiting', label: 'Awaiting Result', empty: 'Nothing waiting on a result.' },
   { key: 'history', label: 'History', empty: 'No settled bets yet.' },
 ];
-
-const TYPE_LABELS: Record<ActivityType, string> = { friendly: 'Friendly', sports: 'Sports', fantasy: 'Fantasy', event: 'Event', bracket: 'Bracket' };
 
 const STATUS_LABELS: Record<Activity['status'], string> = {
   upcoming: 'Open', // 'Upcoming' for events, see BetCard
@@ -75,31 +74,36 @@ export default function MyBetsScreen() {
         <FlatList
           data={shown}
           keyExtractor={(a) => `${a.type}:${a.id}`}
-          contentContainerStyle={{ gap: 8 }}
+          contentContainerStyle={{ gap: 10, paddingBottom: 16 }}
           ListEmptyComponent={<Text style={ui.muted}>{current.empty}</Text>}
-          renderItem={({ item }) => <BetCard a={item} groupName={group.name} />}
+          renderItem={({ item }) => <BetCard a={item} />}
         />
       )}
     </View>
   );
 }
 
-function BetCard({ a, groupName }: { a: Activity; groupName: string }) {
+function BetCard({ a }: { a: Activity }) {
   const position = a.userPosition ?? (a.userRole === 'host' ? 'Host' : a.userRole === 'maker' ? 'Maker' : a.type === 'event' ? 'Playing' : null);
+  const live = a.status === 'live';
   return (
-    <Pressable onPress={() => router.push(a.deepLink as Href)} style={[ui.card, a.status === 'live' && { borderColor: colors.danger }]}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={ui.muted}>{TYPE_LABELS[a.type]} · {groupName}</Text>
-        <Text style={[ui.muted, a.status === 'live' && { color: colors.danger, fontWeight: '700' }]}>{a.type === 'event' && a.status === 'upcoming' ? 'Upcoming' : STATUS_LABELS[a.status]}</Text>
+    <Card kind={a.type} href={a.deepLink as Href} style={live && { borderColor: colors.danger, borderTopColor: colors.danger }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <KindIcon kind={a.type} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700' }}>{a.title}</Text>
+          <Text style={[ui.muted, { fontSize: 13 }, live && { color: colors.danger, fontWeight: '700' }]}>
+            {kinds[a.type].label}, {(a.type === 'event' && a.status === 'upcoming' ? 'Upcoming' : STATUS_LABELS[a.status]).toLowerCase()}
+          </Text>
+        </View>
       </View>
-      <Text style={{ fontSize: 16, fontWeight: '700' }}>{a.title}</Text>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text>{position ?? ''}</Text>
+        <Text style={{ fontWeight: '600' }}>{position ?? ''}</Text>
         {a.stake !== null && <WuCoin amount={a.stake} size={18} />}
       </View>
       {a.result && a.payout !== null && <ResultLine a={a} />}
-      {a.requiresAction && <Text style={ui.link}>{a.actionLabel} →</Text>}
-    </Pressable>
+      {a.requiresAction && <Text style={ui.link}>{a.actionLabel}</Text>}
+    </Card>
   );
 }
 

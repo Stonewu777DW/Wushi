@@ -1,14 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, TextInput } from 'react-native';
-import { Link } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Text } from '../../lib/Text';
 import * as ImagePicker from 'expo-image-picker';
 import { Avatar } from '../../lib/Avatar';
+import { Tap } from '../../lib/Card';
 import { useSession } from '../../lib/session';
 import { supabase } from '../../lib/supabase';
 import type { Profile } from '../../lib/types';
 import { colors, placeholder, ui } from '../../lib/ui';
 import { YahooFantasy } from '../../lib/YahooFantasy';
+
+const styles = StyleSheet.create({
+  // A yellow glow behind the photo: the one spot of colour on an otherwise plain form.
+  header: {
+    alignItems: 'center',
+    gap: 2,
+    paddingVertical: 20,
+    borderRadius: 22,
+    backgroundImage: 'radial-gradient(closest-side at 50% 42%, rgba(255, 204, 0, 0.24) 0%, rgba(0, 0, 0, 0) 100%)',
+  },
+  camera: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+});
 
 export default function ProfileScreen() {
   const { session } = useSession();
@@ -50,24 +63,25 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
-      <Pressable onPress={pickAvatar} style={{ alignItems: 'center', gap: 6 }}>
-        <Avatar url={profile.avatar_url} name={profile.display_name ?? profile.username} size={96} />
-        <Text style={ui.link}>Change photo</Text>
-      </Pressable>
-      <Text style={ui.muted}>@{profile.username}</Text>
+      <View style={styles.header}>
+        <Tap onPress={pickAvatar} label="Change photo">
+          <Avatar url={profile.avatar_url} name={profile.display_name ?? profile.username} size={104} ring={colors.accent} />
+          <View style={styles.camera}><Ionicons name="camera" size={16} color={colors.onAccent} /></View>
+        </Tap>
+        <Text style={ui.title}>{profile.display_name || profile.username}</Text>
+        <Text style={ui.muted}>@{profile.username}</Text>
+      </View>
       <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Display name" value={profile.display_name ?? ''}
         onChangeText={(display_name) => setProfile({ ...profile, display_name })} maxLength={40} />
       <TextInput style={[ui.input, { minHeight: 80 }]} placeholderTextColor={placeholder} placeholder="Bio" multiline value={profile.bio ?? ''}
         onChangeText={(bio) => setProfile({ ...profile, bio })} maxLength={160} />
-      <Pressable style={ui.button} disabled={saving} onPress={save}>
+      <Tap style={[ui.button, saving && { opacity: 0.4 }]} disabled={saving} onPress={save}>
         <Text style={ui.buttonText}>Save</Text>
-      </Pressable>
+      </Tap>
       {status && <Text style={ui.muted}>{status}</Text>}
-      <Link href="/groups" asChild>
-        <Pressable style={ui.buttonOutline}>
-          <Text style={ui.buttonOutlineText}>Your groups</Text>
-        </Pressable>
-      </Link>
+      <Tap href="/groups" style={ui.buttonOutline}>
+        <Text style={ui.buttonOutlineText}>Your groups</Text>
+      </Tap>
       <YahooFantasy userId={userId} />
       <Pressable onPress={() => supabase.auth.signOut()}>
         <Text style={ui.muted}>Sign out</Text>
