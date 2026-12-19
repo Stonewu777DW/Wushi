@@ -39,3 +39,14 @@ export async function memberNames(groupId: string) {
     }),
   );
 }
+
+// Lifecycle and RSVP (migration 0011). Joining is "going" and takes the buy-in; leaving refunds it, but only before the host starts.
+async function rpc(fn: string, args: Record<string, unknown>) {
+  const { error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(error.message);
+}
+export const rsvpGoing = (eventId: string) => rpc('join_event', { e_id: eventId });
+export const rsvpLeave = (eventId: string) => rpc('leave_event', { e_id: eventId });
+export const rsvpDecline = (eventId: string) => rpc('decline_event', { e_id: eventId });
+export const startEvent = (eventId: string) => rpc('start_event', { e_id: eventId });
+export const endEvent = (eventId: string) => rpc('end_event', { e_id: eventId });

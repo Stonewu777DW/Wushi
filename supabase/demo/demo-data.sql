@@ -148,7 +148,7 @@ begin
   -- Events.
   -- Poker night, finished: paid out by chip count.
   perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
-  select id into e from create_event(g, 'Friday poker night', 'poker', 100);
+  select id into e from create_event(g, 'Friday poker night', 'poker', 100, null, now() - interval '3 days', 'Jay''s place');
   foreach u in array friends || coalesce(real_users, '{}') loop
     perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
     perform join_event(e);
@@ -171,7 +171,7 @@ begin
     end loop;
   end loop;
   perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
-  select id into e from create_event(g, 'Saturday golf', 'golf', 50, array[4, 3, 1, 0]);
+  select id into e from create_event(g, 'Saturday golf', 'golf', 50, array[4, 3, 1, 0], now() + interval '2 days', 'Pebble Creek');
   foreach u in array friends || coalesce(real_users, '{}') loop
     perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
     perform join_event(e);
@@ -180,6 +180,50 @@ begin
   perform record_golf_round(g, 'Pebble Creek', 72, 79, current_date, e);
   perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
   perform record_golf_round(g, 'Pebble Creek', 72, 93, current_date, e);
+
+  -- Event lifecycle (Home: Invited / Live / Awaiting result). Real accounts can act on each one.
+  -- Invited: Lee's cook-off. The friends are going, real accounts have not answered (they see an RSVP).
+  perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
+  select id into e from create_event(g, 'Chili cook-off', 'other', 30, array[3, 1], now() + interval '4 days', 'Lee''s backyard');
+  foreach u in array array[lee, jay, kim] loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+    perform join_event(e);
+  end loop;
+  perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
+  perform decline_event(e);
+
+  -- Live: Max's trivia night is under way. Real accounts are in and see a LIVE card.
+  perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
+  select id into e from create_event(g, 'Trivia night', 'other', 20, array[2, 1], now() - interval '1 hour', 'The Rusty Anchor');
+  foreach u in array array[mx, jay, lee] || coalesce(real_users, '{}') loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+    perform join_event(e);
+  end loop;
+  perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
+  perform start_event(e);
+
+  -- Awaiting result: bowling has ended and the host has to rank the players. The first real account hosts it,
+  -- so their Action Queue has "enter result" (before any real account exists, Jay hosts it).
+  perform set_config('request.jwt.claims', json_build_object('sub', coalesce(first_real, jay))::text, true);
+  select id into e from create_event(g, 'Wednesday bowling', 'other', 25, array[3, 2, 1], now() - interval '1 day', 'Strike Zone Lanes');
+  foreach u in array array[jay, kim, lee] || coalesce(real_users, '{}') loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+    perform join_event(e);
+  end loop;
+  perform set_config('request.jwt.claims', json_build_object('sub', coalesce(first_real, jay))::text, true);
+  perform start_event(e);
+  perform end_event(e);
+
+  -- A friendly bet the first real account made that has closed: they still have to propose the result.
+  if first_real is not null then
+    perform set_config('request.jwt.claims', json_build_object('sub', first_real)::text, true);
+    select id into b from create_friendly_bet(g, 'Kim finishes the bowling night with a 150+', 'Yes', 'No', kim, now() + interval '2 days', 'small');
+    perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
+    perform place_friendly_wager(b, 'b', 20);
+    perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
+    perform place_friendly_wager(b, 'a', 20);
+    update friendly_bets set closes_at = now() - interval '1 minute' where id = b;
+  end if;
 
   -- Fantasy football: the four friends each have a Yahoo team in one league. Real accounts have no team,
   -- so they can bet on every matchup (a player can't bet on a matchup their own team plays in).
