@@ -2,6 +2,7 @@ import { router, Stack, ThemeProvider, usePathname } from 'expo-router';
 import { HeaderBackButton } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { View, type ColorValue } from 'react-native';
+import { ActiveGroupProvider } from '../lib/activeGroup';
 import { SessionProvider, useSession } from '../lib/session';
 import { colors, navTheme } from '../lib/ui';
 
@@ -9,10 +10,10 @@ import { colors, navTheme } from '../lib/ui';
 // home-screen app reopening): those have no history, so go to the parent route instead.
 function BackButton({ canGoBack, tintColor }: { canGoBack?: boolean; tintColor?: ColorValue }) {
   const pathname = usePathname();
-  if (!canGoBack && (pathname === '/' || pathname === '/sign-in')) return null;
+  if (!canGoBack && pathname === '/sign-in') return null;
   const parent = pathname.slice(0, pathname.lastIndexOf('/'));
-  // '/group' alone is not a route: a group's parent is the groups list.
-  const target = parent === '' || parent === '/group' ? '/' : parent;
+  // A group's own page is Home ('/'), so its feature screens go back there.
+  const target = parent === '' || /^\/group\/[^/]+$/.test(parent) ? '/' : parent;
   return (
     <HeaderBackButton
       tintColor={tintColor}
@@ -26,7 +27,7 @@ function RootStack() {
   const { session, loading } = useSession();
   if (loading) return null;
 
-  return (
+  const stack = (
     <Stack
       screenOptions={{
         headerTitleStyle: { fontWeight: '700' },
@@ -37,14 +38,16 @@ function RootStack() {
         <Stack.Screen name="sign-in" options={{ title: 'Wushi' }} />
       </Stack.Protected>
       <Stack.Protected guard={!!session}>
-        <Stack.Screen name="index" options={{ title: 'Your groups' }} />
-        <Stack.Screen name="profile" options={{ title: 'Profile' }} />
-        <Stack.Screen name="group/[id]/index" options={{ title: 'Group' }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="groups" options={{ title: 'Groups' }} />
+        <Stack.Screen name="create" options={{ title: 'Create', presentation: 'modal' }} />
         <Stack.Screen name="group/[id]/[sport]" options={{ title: 'Sports bets' }} />
         <Stack.Screen name="group/[id]/fantasy" options={{ title: 'Fantasy Football' }} />
       </Stack.Protected>
     </Stack>
   );
+  // Keyed by user so signing in as someone else starts with a fresh group list.
+  return session ? <ActiveGroupProvider key={session.user.id} userId={session.user.id}>{stack}</ActiveGroupProvider> : stack;
 }
 
 export default function RootLayout() {
