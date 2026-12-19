@@ -42,8 +42,10 @@ export type Activity = {
   sortAt: string | null; // event start, game start, fantasy week start or friendly bet close time; sorts and counts down
   location: string | null;
   stake: number | null; // current user's stake or buy-in; null if they have none in it
+  buyIn: number | null; // events only: what joining costs
   result: 'won' | 'lost' | 'push' | null; // for the current user, once settled
   payout: number | null; // coins the current user received
+  winnerIds: string[]; // who was paid, once completed (friendly bets and events; sports and fantasy are only your own bet)
   action: ActionRequired | null; // what the current user has to do
   requiresAction: boolean; // action !== null
   actionLabel: string | null;
@@ -95,8 +97,10 @@ export function fromEvent(e: EventRow, me: string): Activity {
     sortAt: e.starts_at,
     location: e.location,
     stake: mine ? e.buy_in : null,
+    buyIn: e.buy_in,
     result: done ? (mine.payout ? 'won' : 'lost') : null,
     payout: done ? mine.payout ?? 0 : null,
+    winnerIds: status === 'completed' ? e.event_players.filter((p) => (p.payout ?? 0) > 0).map((p) => p.user_id) : [],
     action,
     requiresAction: action !== null,
     actionLabel: action && ACTION_LABELS[action],
@@ -130,8 +134,10 @@ export function fromFriendlyBet(b: FriendlyRow, me: string, now = new Date()): A
     sortAt: b.closes_at,
     location: null,
     stake: mine?.amount ?? null,
+    buyIn: null,
     result: status === 'completed' && mine ? (mine.side === b.winning_side ? 'won' : 'lost') : null,
     payout: status === 'completed' && mine ? mine.payout ?? 0 : null,
+    winnerIds: status === 'completed' ? b.friendly_wagers.filter((w) => w.side === b.winning_side).map((w) => w.user_id) : [],
     action,
     requiresAction: action !== null,
     actionLabel: action && ACTION_LABELS[action],
@@ -165,8 +171,10 @@ export function fromSportsBet(b: SportsBetRow, now = new Date()): Activity {
     sortAt: g.commence_time,
     location: null,
     stake: b.stake,
+    buyIn: null,
     result: b.status === 'open' ? null : b.status,
     payout: b.status === 'won' ? winnings(b.stake, b.price) : b.status === 'push' ? b.stake : b.status === 'lost' ? 0 : null,
+    winnerIds: [],
     action: null,
     requiresAction: false,
     actionLabel: null,
@@ -199,8 +207,10 @@ export function fromFantasyBet(b: FantasyBetRow, now = new Date()): Activity {
     sortAt: m.starts_at,
     location: null,
     stake: b.stake,
+    buyIn: null,
     result: b.status === 'open' ? null : b.status,
     payout: b.status === 'won' ? b.stake + Math.floor((b.stake * 100) / -b.price) : b.status === 'push' ? b.stake : b.status === 'lost' ? 0 : null,
+    winnerIds: [],
     action: null,
     requiresAction: false,
     actionLabel: null,

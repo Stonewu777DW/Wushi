@@ -41,6 +41,7 @@ function RootStack() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="groups" options={{ title: 'Groups' }} />
         <Stack.Screen name="create" options={{ title: 'Create', presentation: 'modal' }} />
+        <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         {/* Feature screens push over the tabs. Titles are set here so the header never shows the route path while a screen loads. */}
         <Stack.Screen name="group/[id]/index" options={{ headerShown: false }} />
         <Stack.Screen name="group/[id]/[sport]" options={{ title: 'Sports bets' }} />

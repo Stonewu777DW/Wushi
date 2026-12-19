@@ -1,35 +1,55 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Link, useFocusEffect, type Href } from 'expo-router';
 import { Text } from '../../lib/Text';
 import { supabase } from '../../lib/supabase';
 import { Avatar } from '../../lib/Avatar';
 import { useActiveGroup } from '../../lib/activeGroup';
+import { useSession } from '../../lib/session';
 import { GroupForms } from '../../lib/GroupForms';
 import { InstallHint } from '../../lib/InstallHint';
-import { listBets, timeLeft } from '../../lib/friendlyBets';
-import { kindLabel } from '../../lib/events';
+import { fetchActivities, type Activity } from '../../lib/activity';
+import { ActionCard, EventCard, FriendlyCard, LiveCard, ResultCard, recentResults, useNow, type Names } from '../../lib/ActivityCards';
 import { fetchStandings } from '../../lib/leaderboard';
 import { SPORTS } from '../../lib/sports';
-import type { FriendlyBet, Game, GroupEvent, Standing } from '../../lib/types';
+import type { FantasyMatchup, Game, Standing } from '../../lib/types';
 import { colors, ui } from '../../lib/ui';
 import { WuCoin } from '../../lib/WuCoin';
 
 type HomeGame = Pick<Game, 'id' | 'home_team' | 'away_team' | 'commence_time'> & { sport: string };
+type HomeMatchup = Pick<FantasyMatchup, 'id' | 'starts_at' | 'team1_name' | 'team2_name'>;
 
 type HomeData = {
-  bets: FriendlyBet[];
-  events: Pick<GroupEvent, 'id' | 'name' | 'kind' | 'buy_in'>[];
+  activities: Activity[];
   games: HomeGame[];
-  top: Standing[];
+  matchups: HomeMatchup[];
+  standings: Standing[]; // every member, ranked this month; also the name lookup
 };
 
-async function fetchHome(groupId: string): Promise<HomeData> {
+const leagueOf = (teamKey: string) => teamKey.split('.t.')[0];
+
+// Upcoming fantasy matchups in the leagues this group's members have linked.
+async function fetchMatchups(memberIds: string[]): Promise<HomeMatchup[]> {
+  const teams = await supabase.from('fantasy_teams').select('team_key').in('user_id', memberIds);
+  if (teams.error) throw teams.error;
+  const leagues = [...new Set((teams.data ?? []).map((t) => leagueOf(t.team_key as string)))];
+  if (leagues.length === 0) return [];
+  const { data, error } = await supabase
+    .from('fantasy_matchups')
+    .select('id, starts_at, team1_name, team2_name')
+    .in('league_key', leagues)
+    .eq('completed', false)
+    .order('starts_at')
+    .limit(10);
+  if (error) throw error;
+  return (data ?? []) as HomeMatchup[];
+}
+
+async function fetchHome(groupId: string, me: string): Promise<HomeData> {
   const now = new Date();
   const weekOut = new Date(now.getTime() + 7 * 24 * 3600 * 1000);
-  const [bets, events, games, standings] = await Promise.all([
-    listBets(groupId),
-    supabase.from('events').select('id, name, kind, buy_in').eq('group_id', groupId).eq('status', 'open').order('created_at', { ascending: false }),
+  const [activities, games, standings] = await Promise.all([
+    fetchActivities(groupId, me),
     supabase
       .from('games')
       .select('id, sport, home_team, away_team, commence_time')
@@ -39,14 +59,9 @@ async function fetchHome(groupId: string): Promise<HomeData> {
       .limit(200),
     fetchStandings(groupId, 'month'),
   ]);
-  if (events.error) throw events.error;
   if (games.error) throw games.error;
-  return {
-    bets: bets.filter((b) => b.status === 'open'),
-    events: events.data ?? [],
-    games: (games.data ?? []) as HomeGame[],
-    top: standings.slice(0, 3),
-  };
+  const matchups = await fetchMatchups(standings.map((s) => s.user_id));
+  return { activities, games: (games.data ?? []) as HomeGame[], matchups, standings };
 }
 
 function Section({ title, href, children }: { title: string; href?: Href; children: ReactNode }) {
@@ -63,26 +78,66 @@ function Section({ title, href, children }: { title: string; href?: Href; childr
 
 // Link asChild passes style straight to the DOM on web, so Pressables under it need a single style object.
 const styles = StyleSheet.create({
-  eventCard: { ...StyleSheet.flatten(ui.card), flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   gameCard: { ...StyleSheet.flatten(ui.card), width: 180 },
 });
 
 const gameTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
+function GameRow({ title, href, empty, cards }: { title: string; href: Href; empty: string; cards: { id: string; top: string; bottom: string; at: string }[] }) {
+  return (
+    <Section title={title} href={href}>
+      {cards.length === 0 ? (
+        <Text style={ui.muted}>{empty}</Text>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {cards.map((c) => (
+            <Link key={c.id} href={href} asChild>
+              <Pressable style={styles.gameCard}>
+                <Text numberOfLines={1} style={{ fontWeight: '600' }}>{c.top}</Text>
+                <Text numberOfLines={1} style={{ fontWeight: '600' }}>{c.bottom}</Text>
+                <Text style={ui.muted}>{gameTime(c.at)}</Text>
+              </Pressable>
+            </Link>
+          ))}
+        </ScrollView>
+      )}
+    </Section>
+  );
+}
+
 export default function HomeScreen() {
-  const { group, loading } = useActiveGroup();
+  const { group, loading, reload: reloadGroups } = useActiveGroup();
+  const { session } = useSession();
+  const me = session!.user.id; // tabs are only mounted when signed in
+  const now = useNow();
   const [data, setData] = useState<HomeData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const groupId = group?.id;
 
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     if (!groupId) return;
-    fetchHome(groupId)
-      .then((d) => { setData(d); setError(null); })
-      .catch((e: Error) => setError(e.message));
-  }, [groupId]);
-  useFocusEffect(load);
+    try {
+      setData(await fetchHome(groupId, me));
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [groupId, me]);
+  useFocusEffect(useCallback(() => void load(), [load]));
+
+  // After an RSVP, start or end: reload Home and the balance in the top bar (buy-ins move coins).
+  const onDone = useCallback(() => {
+    void load();
+    void reloadGroups();
+  }, [load, reloadGroups]);
+
+  async function refresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
 
   if (loading) return <View style={ui.screen}><ActivityIndicator color={colors.accent} /></View>;
 
@@ -99,81 +154,79 @@ export default function HomeScreen() {
   }
 
   const base = `/group/${group.id}`;
+  const names: Names = new Map(data?.standings.map((s) => [s.user_id, s.user_id === me ? 'You' : s.name]));
+  const queue = data?.activities.filter((a) => a.requiresAction) ?? [];
+  const live = data?.activities.filter((a) => a.type === 'event' && a.status === 'live') ?? [];
+  const featured = data?.activities.filter((a) => a.featured && a.status === 'upcoming') ?? [];
+  const results = data ? recentResults(data.activities, 5) : [];
+  const gameCards = (sport: string) =>
+    (data?.games ?? [])
+      .filter((g) => g.sport === sport)
+      .slice(0, 10)
+      .map((g) => ({ id: g.id, top: g.away_team, bottom: `@ ${g.home_team}`, at: g.commence_time }));
+  const fantasyCards = (data?.matchups ?? []).map((m) => ({ id: m.id, top: m.team1_name, bottom: `vs ${m.team2_name}`, at: m.starts_at }));
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 24 }}>
-      {error && <Text style={ui.error}>{error}</Text>}
+    <ScrollView
+      style={{ backgroundColor: colors.bg }}
+      contentContainerStyle={{ padding: 16, gap: 24 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
+    >
+      {error && (
+        <Pressable onPress={refresh} style={ui.card}>
+          <Text style={ui.error}>{error}</Text>
+          <Text style={ui.link}>Tap to retry</Text>
+        </Pressable>
+      )}
       {!data && !error && <ActivityIndicator color={colors.accent} />}
 
       {data && (
         <>
-          <Section title="Friendly wagers" href={`${base}/friendly` as Href}>
-            {data.bets.length === 0 && (
+          {queue.length > 0 && (
+            <Section title="To do">
+              {queue.map((a) => <ActionCard key={a.id} a={a} onDone={onDone} />)}
+            </Section>
+          )}
+
+          {live.length > 0 && (
+            <Section title="Live now">
+              {live.map((a) => <LiveCard key={a.id} a={a} names={names} onDone={onDone} />)}
+            </Section>
+          )}
+
+          <Section title="Group activity" href={`${base}/events` as Href}>
+            {featured.length === 0 && (
               <Link href={`${base}/friendly/new` as Href} asChild>
                 <Pressable style={ui.card}>
-                  <Text style={ui.muted}>No open wagers. Make the first line.</Text>
+                  <Text style={ui.muted}>Nothing on yet. Make a line, or tap + to host an event.</Text>
                 </Pressable>
               </Link>
             )}
-            {data.bets.slice(0, 3).map((b) => (
-              <Link key={b.id} href={`${base}/friendly/${b.id}` as Href} asChild>
-                <Pressable style={ui.card}>
-                  <Text style={{ fontWeight: '700' }}>{b.title}</Text>
-                  <Text style={ui.muted}>{b.side_a} vs {b.side_b}</Text>
-                  <Text style={{ color: colors.accent, fontWeight: '600' }}>{timeLeft(b.closes_at)}</Text>
-                </Pressable>
-              </Link>
-            ))}
+            {featured.slice(0, 8).map((a) =>
+              a.type === 'event'
+                ? <EventCard key={a.id} a={a} names={names} now={now} onDone={onDone} />
+                : <FriendlyCard key={a.id} a={a} now={now} />,
+            )}
           </Section>
 
-          <Section title="Events" href={`${base}/events` as Href}>
-            {data.events.length === 0 && <Text style={ui.muted}>No open events. Start a golf round or poker night.</Text>}
-            {data.events.slice(0, 3).map((e) => (
-              <Link key={e.id} href={`${base}/events/${e.id}` as Href} asChild>
-                <Pressable style={styles.eventCard}>
-                  <View>
-                    <Text style={{ fontWeight: '700' }}>{e.name}</Text>
-                    <Text style={ui.muted}>{kindLabel(e.kind)}</Text>
-                  </View>
-                  {e.buy_in > 0 && <WuCoin amount={e.buy_in} size={16} />}
-                </Pressable>
-              </Link>
-            ))}
-          </Section>
+          {SPORTS.map((s) => (
+            <View key={s.key} style={{ gap: 24 }}>
+              <GameRow title={s.label} href={`${base}/${s.key}` as Href} empty={`No ${s.label} games with lines this week.`} cards={gameCards(s.key)} />
+              {s.key === 'americanfootball_nfl' && (
+                <GameRow title="Fantasy Football" href={`${base}/fantasy` as Href} empty="No fantasy matchups. Link your Yahoo team." cards={fantasyCards} />
+              )}
+            </View>
+          ))}
 
-          <Link href={`${base}/fantasy` as Href} asChild>
-            <Pressable style={ui.card}>
-              <Text style={{ fontWeight: '700' }}>Fantasy Football</Text>
-              <Text style={ui.muted}>Bet on this week's matchups</Text>
-            </Pressable>
-          </Link>
-
-          {SPORTS.map((s) => {
-            const games = data.games.filter((g) => g.sport === s.key).slice(0, 10);
-            return (
-              <Section key={s.key} title={s.label} href={`${base}/${s.key}` as Href}>
-                {games.length === 0 ? (
-                  <Text style={ui.muted}>No {s.label} games with lines this week.</Text>
-                ) : (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                    {games.map((g) => (
-                      <Link key={g.id} href={`${base}/${s.key}` as Href} asChild>
-                        <Pressable style={styles.gameCard}>
-                          <Text numberOfLines={1} style={{ fontWeight: '600' }}>{g.away_team}</Text>
-                          <Text numberOfLines={1} style={{ fontWeight: '600' }}>@ {g.home_team}</Text>
-                          <Text style={ui.muted}>{gameTime(g.commence_time)}</Text>
-                        </Pressable>
-                      </Link>
-                    ))}
-                  </ScrollView>
-                )}
-              </Section>
-            );
-          })}
+          {results.length > 0 && (
+            <Section title="Recent results">
+              {results.map((a) => <ResultCard key={a.id} a={a} names={names} />)}
+            </Section>
+          )}
 
           <Section title="Leaderboard" href="/leaderboard">
             <Text style={ui.muted}>This month</Text>
-            {data.top.map((s, i) => (
+            {data.standings.slice(0, 3).map((s, i) => (
               <View key={s.user_id} style={[ui.row, { alignItems: 'center' }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <Text style={ui.muted}>{i + 1}.</Text>
