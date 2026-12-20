@@ -37,7 +37,7 @@ export function InstallHint() {
     <View style={{ padding: 12, borderRadius: 8, backgroundColor: colors.surface }}>
       <Text style={ui.muted}>
         {ios
-          ? 'Get the app: tap Share, then "Add to Home Screen".'
+          ? 'Get the app: tap Share, then "Add to Home Screen". Then open Wushi from the home screen and sign in there (Safari logins don\'t carry over).'
           : 'Get the app: open your browser menu, then "Install app" or "Add to Home screen".'}
       </Text>
     </View>
