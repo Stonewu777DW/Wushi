@@ -34,7 +34,7 @@ const PROP_HOURS = 24;
 const PROP_PICKS: [string, string][] = [
   ['Kansas City Chiefs', 'San Francisco 49ers'], // week 16
   ['Detroit Lions', 'Chicago Bears'], // week 17
-  // week 18: add once the flexed schedule is known; add Christmas games too
+  // add Christmas games too. A week with no entry here still gets one pick, see weekPick.
 ];
 const BOOKMAKER = 'draftkings'; // preferred book; falls back to the first US book listed
 const API = 'https://api.the-odds-api.com/v4/sports';
@@ -183,6 +183,26 @@ const isPick = (g: Finished) => PROP_PICKS.some(([a, b]) => [a, b].sort().join()
 const isPropGame = (g: Finished, playoff: Set<string>) =>
   isPick(g) || playoff.has(g.id) || (g.sport === 'americanfootball_nfl' && new Date(g.commence_time).getUTCHours() < 5);
 
+// Sunday late window: kickoff 4pm or 5pm ET (4:05 and 4:25).
+const lateSunday = (g: Finished) => {
+  const et = new Date(new Date(g.commence_time).toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  return et.getDay() === 0 && (et.getHours() === 16 || et.getHours() === 17);
+};
+
+// A week with no PROP_PICKS game gets its first Sunday late-window game, so Game of the Week never needs a hand entry.
+async function weekPick(db: SupabaseClient, g: Finished) {
+  if (g.sport !== 'americanfootball_nfl' || !lateSunday(g)) return false;
+  const t = new Date(g.commence_time).getTime();
+  const { data, error } = await db.from('games').select('id, sport, home_team, away_team, commence_time')
+    .eq('sport', g.sport).gte('commence_time', new Date(t - 6 * 86_400_000).toISOString()).lt('commence_time', new Date(t + 2 * 86_400_000).toISOString());
+  if (error) throw error;
+  const week = data as Finished[];
+  if (week.some(isPick)) return false;
+  const first = week.filter(lateSunday).sort((a, b) => a.commence_time.localeCompare(b.commence_time) || a.id.localeCompare(b.id))[0];
+  if (first?.id === g.id) console.log(`No Game of the Week entry this week; picked ${g.away_team} @ ${g.home_team}`);
+  return first?.id === g.id;
+}
+
 // Same normalization on both sides (odds lines and box scores): "Odell Beckham Jr." -> "odell beckham".
 const playerKey = (name: string) =>
   name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, ' ')
@@ -200,7 +220,8 @@ async function syncProps(db: SupabaseClient) {
   const done = new Set((have ?? []).map((r) => r.game_id));
   const playoff = await playoffGameIds(games.filter((g) => g.sport === 'americanfootball_ncaaf' && !done.has(g.id)));
   const pulled: unknown[] = [];
-  for (const g of games.filter((g) => !done.has(g.id) && isPropGame(g, playoff))) {
+  for (const g of games.filter((g) => !done.has(g.id))) {
+    if (!isPropGame(g, playoff) && !(await weekPick(db, g))) continue;
     if (!canSpend(FLEX_FLOOR + PROP_MARKETS.length)) { pulled.push({ skipped: `credits at ${remaining}` }); break; }
     const ev = await fetchJson<PropEvent>(`/${g.sport}/events/${g.id}/odds`, { regions: 'us', markets: PROP_MARKETS.join(','), oddsFormat: 'american' });
     const book = ev.bookmakers.find((b) => b.key === BOOKMAKER) ?? ev.bookmakers[0];
