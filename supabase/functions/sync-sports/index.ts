@@ -28,14 +28,14 @@ const canSpend = (floor: number) => remaining === null || remaining > floor;
 //   NFL: every game not played on a Sunday (Thursday, Saturday, Monday, Thanksgiving, Christmas...) and any Sunday game
 //   kicking off 7pm ET or later (SNF), automatically, plus PROP_PICKS. Days and times are America/New_York.
 //   CFB: playoff games, found from ESPN's game label (see isPlayoff).
-//   PROP_PICKS: hand-kept list, one Game of the Week per week plus holiday games. A game matches when both team
+//   PROP_PICKS: hand-kept list, one Sunday-afternoon Game of the Week per week. A game matches when both team
 //   names (as The Odds API writes them, either order) appear in it; the date comes from the synced games.
 const PROP_MARKETS = ['player_pass_yds', 'player_pass_tds', 'player_rush_yds', 'player_reception_yds', 'player_field_goals', 'player_pass_interceptions', 'player_anytime_td'];
 const PROP_HOURS = 24;
 const PROP_PICKS: [string, string][] = [
   ['Kansas City Chiefs', 'San Francisco 49ers'], // week 16
   ['Detroit Lions', 'Chicago Bears'], // week 17
-  // add Christmas games too. A week with no entry here still gets one pick, see weekPick.
+  // A week with no entry here still gets one pick, see weekPick.
 ];
 const BOOKMAKER = 'draftkings'; // preferred book; falls back to the first US book listed
 const API = 'https://api.the-odds-api.com/v4/sports';
