@@ -25,7 +25,8 @@ const FALLBACK_FLOOR = 20;
 let remaining: number | null = null; // from the x-requests-remaining header of the latest response
 const canSpend = (floor: number) => remaining === null || remaining > floor;
 // Player props (extra credits: 1 per market returned, per game). Only for these games, pulled once, within 24h of kickoff.
-//   NFL: night games (kickoff 7pm ET or later, i.e. TNF, SNF, MNF) automatically, plus PROP_PICKS.
+//   NFL: every game not played on a Sunday (Thursday, Saturday, Monday, Thanksgiving, Christmas...) and any Sunday game
+//   kicking off 7pm ET or later (SNF), automatically, plus PROP_PICKS. Days and times are America/New_York.
 //   CFB: playoff games, found from ESPN's game label (see isPlayoff).
 //   PROP_PICKS: hand-kept list, one Game of the Week per week plus holiday games. A game matches when both team
 //   names (as The Odds API writes them, either order) appear in it; the date comes from the synced games.
@@ -180,14 +181,12 @@ async function playoffGameIds(games: Finished[]) {
 }
 
 const isPick = (g: Finished) => PROP_PICKS.some(([a, b]) => [a, b].sort().join() === [g.home_team, g.away_team].sort().join());
+const et = (g: Finished) => new Date(new Date(g.commence_time).toLocaleString('en-US', { timeZone: 'America/New_York' }));
 const isPropGame = (g: Finished, playoff: Set<string>) =>
-  isPick(g) || playoff.has(g.id) || (g.sport === 'americanfootball_nfl' && new Date(g.commence_time).getUTCHours() < 5);
+  isPick(g) || playoff.has(g.id) || (g.sport === 'americanfootball_nfl' && (et(g).getDay() !== 0 || et(g).getHours() >= 19));
 
 // Sunday late window: kickoff 4pm or 5pm ET (4:05 and 4:25).
-const lateSunday = (g: Finished) => {
-  const et = new Date(new Date(g.commence_time).toLocaleString('en-US', { timeZone: 'America/New_York' }));
-  return et.getDay() === 0 && (et.getHours() === 16 || et.getHours() === 17);
-};
+const lateSunday = (g: Finished) => et(g).getDay() === 0 && (et(g).getHours() === 16 || et(g).getHours() === 17);
 
 // A week with no PROP_PICKS game gets its first Sunday late-window game, so Game of the Week never needs a hand entry.
 async function weekPick(db: SupabaseClient, g: Finished) {
