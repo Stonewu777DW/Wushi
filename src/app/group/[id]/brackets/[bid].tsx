@@ -182,6 +182,8 @@ export default function BracketScreen() {
       {/* After the deadline: results, or anyone's picks marked right or wrong. */}
       {locked && b.status !== 'cancelled' && (
         <Section title={viewing === null ? 'Results' : `${name(viewing)}${viewing === me ? 'r' : '’s'} picks`}>
+          {/* Results plus each player's picks; with no picks in, Results is the only view, so no pills. */}
+          {board.some((p) => p.picks_submitted_at) && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {[null, ...board.filter((p) => p.picks_submitted_at).map((p) => p.user_id)].map((id) => (
               <Pressable key={id ?? 'results'} onPress={() => setViewing(id)} style={[ui.pill, viewing === id && ui.pillActive]}>
@@ -189,6 +191,7 @@ export default function BracketScreen() {
               </Pressable>
             ))}
           </ScrollView>
+          )}
           {viewing === null
             ? <BracketView entrants={b.entrants} slots={results} highlight={open ? nextMatch : undefined} />
             : <BracketView entrants={b.entrants} slots={picksOf(viewing)} results={results} />}

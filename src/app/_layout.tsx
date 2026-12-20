@@ -1,7 +1,9 @@
 import { router, Stack, ThemeProvider, usePathname } from 'expo-router';
 import { HeaderBackButton } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { View, type ColorValue } from 'react-native';
+import { takePendingInvite } from '../lib/invite';
 import { ActiveGroupProvider } from '../lib/activeGroup';
 import { SessionProvider, useSession } from '../lib/session';
 import { colors, navTheme } from '../lib/ui';
@@ -25,6 +27,10 @@ function BackButton({ canGoBack, tintColor }: { canGoBack?: boolean; tintColor?:
 
 function RootStack() {
   const { session, loading } = useSession();
+  // Finish an invite opened before signing in.
+  useEffect(() => {
+    if (session) void takePendingInvite().then((code) => code && router.replace(`/join/${code}`));
+  }, [session]);
   if (loading) return null;
 
   const stack = (
@@ -34,6 +40,8 @@ function RootStack() {
         headerLeft: ({ canGoBack, tintColor }) => <BackButton canGoBack={canGoBack} tintColor={tintColor} />,
       }}
     >
+      {/* Invite links work signed in or out. */}
+      <Stack.Screen name="join/[code]" options={{ title: 'Joining' }} />
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign-in" options={{ title: 'Wushi' }} />
       </Stack.Protected>
