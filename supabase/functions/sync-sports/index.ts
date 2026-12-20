@@ -1,13 +1,14 @@
 // Two modes, both run on a schedule (see README). Secrets: ODDS_API_KEY, CRON_SECRET.
-//   ?mode=odds   (daily)  games and lines from The Odds API. Scores come from The Odds API only for games
+//   ?mode=odds   (daily)  games and lines from The Odds API, only for leagues with games in the next 36 hours. Scores come from The Odds API only for games
 //                         ESPN failed to settle.
 //   ?mode=scores (hourly) final scores from ESPN's free scoreboard, only for games with open bets that have
 //                         probably finished. Costs no Odds API credits. Then settles bets.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
-// Must match SPORTS in src/lib/sports.ts. Listed in priority order: only the first MAX_LEAGUES in-season
-// leagues get odds, which keeps daily pulls inside the Odds API free tier (500 credits/month, ~90 per league).
+// Must match SPORTS in src/lib/sports.ts. Listed in priority order: odds are pulled only for leagues with a game
+// starting within LOOKAHEAD_HOURS, and at most MAX_LEAGUES of them per run (3 credits each, free tier is 500/month).
 const MAX_LEAGUES = 4;
+const LOOKAHEAD_HOURS = 36;
 const SPORTS = ['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba', 'basketball_ncaab', 'baseball_mlb', 'icehockey_nhl'];
 const BOOKMAKER = 'draftkings'; // preferred book; falls back to the first US book listed
 const API = 'https://api.the-odds-api.com/v4/sports';
@@ -42,6 +43,13 @@ async function fetchJson<T>(path: string, params: Record<string, string> = {}): 
   const res = await fetch(`${API}${path}?${query}`);
   if (!res.ok) throw new Error(`Odds API ${path}: ${res.status} ${await res.text()}`);
   return res.json();
+}
+
+// The /events listing costs no credits, so it decides whether an odds pull (3 credits) is worth it.
+async function hasGamesSoon(sport: string) {
+  const events = await fetchJson<{ commence_time: string }[]>(`/${sport}/events`);
+  const until = Date.now() + LOOKAHEAD_HOURS * 3_600_000;
+  return events.some((e) => new Date(e.commence_time).getTime() <= until);
 }
 
 async function syncSport(db: SupabaseClient, sport: string) {
@@ -138,10 +146,13 @@ Deno.serve(async (req) => {
   const out: Record<string, unknown> = {};
 
   if (mode === 'odds') {
-    // The /sports listing is free; skipping off-season leagues saves 3 credits each per run.
+    // The /sports and /events listings are free. Pay for odds only when a league has a game coming up.
     const active = new Set((await fetchJson<{ key: string; active: boolean }[]>('')).filter((s) => s.active).map((s) => s.key));
     out.synced = [];
-    for (const sport of SPORTS.filter((s) => active.has(s)).slice(0, MAX_LEAGUES)) (out.synced as unknown[]).push(await syncSport(db, sport));
+    for (const sport of SPORTS.filter((s) => active.has(s))) {
+      if ((out.synced as unknown[]).length >= MAX_LEAGUES) break;
+      if (await hasGamesSoon(sport)) (out.synced as unknown[]).push(await syncSport(db, sport));
+    }
     const stuck = await unfinishedGames(db, 12); // ESPN had half a day to settle these
     await scoresFromOdds(db, stuck);
   } else if (mode === 'scores') {

@@ -39,7 +39,7 @@ The app is the house for sports bets on NFL, NBA, MLB and NHL. `supabase/functio
      );
    $$);
    ```
-   - `mode=odds` (daily) pulls games and lines from The Odds API: 3 credits per in-season league, about 90 a month each, so four leagues fit the free tier's 500.
+   - `mode=odds` (daily) checks each in-season league's free `/events` list and pulls games and lines (3 credits) only for leagues with a game starting in the next 36 hours, at most 4 per run, in the order NFL, CFB, NBA, NCAAB, MLB, NHL. Days with no games cost nothing. Expect roughly 280 credits in December (NFL about 55, CFB about 45, NBA about 90, NCAAB about 90, NHL dropped by the cap) and roughly 290 in April (NBA, MLB and NHL about 90 each, NCAAB about 20), inside the free tier's 500.
    - `mode=scores` (hourly) reads final scores from ESPN's free, unofficial scoreboard feed, only for games with open bets that started over 4 hours ago, then settles bets. It costs no Odds API credits and does nothing when there is nothing to settle. Games ESPN can't match are returned as `unmatched` in the response.
    - If ESPN hasn't settled a game 12 hours after kickoff, the next daily run falls back to The Odds API scores (2 credits per league with stuck games).
    - A bet locks the line it was placed at, so stale lines are the house's risk.
