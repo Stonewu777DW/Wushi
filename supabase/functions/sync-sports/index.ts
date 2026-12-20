@@ -6,11 +6,12 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 // Must match SPORTS in src/lib/sports.ts.
-const SPORTS = ['americanfootball_nfl', 'basketball_nba', 'baseball_mlb', 'icehockey_nhl'];
+const SPORTS = ['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba', 'baseball_mlb', 'icehockey_nhl'];
 const BOOKMAKER = 'draftkings'; // preferred book; falls back to the first US book listed
 const API = 'https://api.the-odds-api.com/v4/sports';
 const ESPN: Record<string, string> = {
   americanfootball_nfl: 'football/nfl',
+  americanfootball_ncaaf: 'football/college-football',
   basketball_nba: 'basketball/nba',
   baseball_mlb: 'baseball/mlb',
   icehockey_nhl: 'hockey/nhl',

@@ -18,6 +18,7 @@ declare
   code text;
   b uuid;
   e uuid;
+  real_games text[];
 begin
   if to_regclass('public.friendly_bets') is null or to_regclass('public.events') is null or to_regclass('public.fantasy_bets') is null or to_regclass('public.brackets') is null then
     raise exception 'Run the database update first, then this file';
@@ -47,43 +48,38 @@ begin
     perform join_group(code);
   end loop;
 
-  -- Sports: an upcoming game in every league to bet on, plus a finished NFL game with results.
-  -- Real accounts get a win on the finished game and an open bet, so "My bets" isn't empty.
+  -- Sports: bets go on REAL upcoming games synced from The Odds API (none if the feeds are empty).
+  -- One fake finished NFL game ('demo-nfl-done', in the past) gives settled history and "Recent results".
   delete from games where id like 'demo-%';
-  insert into games (id, sport, home_team, away_team, commence_time) values
-    ('demo-nfl-done', 'americanfootball_nfl', 'Seattle Seahawks', 'San Francisco 49ers', now() + interval '1 hour'),
-    ('demo-nfl-1', 'americanfootball_nfl', 'Kansas City Chiefs', 'Buffalo Bills', now() + interval '2 days'),
-    ('demo-nfl-2', 'americanfootball_nfl', 'Philadelphia Eagles', 'Dallas Cowboys', now() + interval '4 days'),
-    ('demo-nba-1', 'basketball_nba', 'Golden State Warriors', 'Los Angeles Lakers', now() + interval '1 day'),
-    ('demo-nba-2', 'basketball_nba', 'Boston Celtics', 'New York Knicks', now() + interval '3 days'),
-    ('demo-mlb-1', 'baseball_mlb', 'Los Angeles Dodgers', 'New York Yankees', now() + interval '2 days'),
-    ('demo-nhl-1', 'icehockey_nhl', 'Seattle Kraken', 'Vancouver Canucks', now() + interval '1 day');
+  insert into games (id, sport, home_team, away_team, commence_time)
+    values ('demo-nfl-done', 'americanfootball_nfl', 'Seattle Seahawks', 'San Francisco 49ers', now() + interval '1 hour');
   insert into game_lines (game_id, market, outcome, point, price)
-  select id, m.market::sports_market, m.outcome::sports_outcome,
-    case when m.market = 'totals' then case sport when 'basketball_nba' then 224.5 when 'baseball_mlb' then 8.5 when 'icehockey_nhl' then 6.5 else 47.5 end
-         when m.market = 'spreads' and sport in ('baseball_mlb', 'icehockey_nhl') then sign(m.point) * 1.5
-         else m.point end,
-    m.price
-  from games, (values
+  select 'demo-nfl-done', m.market::sports_market, m.outcome::sports_outcome, m.point, m.price
+  from (values
     ('h2h', 'home', null::numeric, -130), ('h2h', 'away', null, 110),
-    ('spreads', 'home', -3.5, -110), ('spreads', 'away', 3.5, -110),
-    ('totals', 'over', null, -110), ('totals', 'under', null, -110)
-  ) as m(market, outcome, point, price)
-  where games.id like 'demo-%';
+    ('spreads', 'home', -3.5, -110), ('spreads', 'away', 3.5, -110)
+  ) as m(market, outcome, point, price);
+
+  -- Up to three real upcoming games that have moneyline odds.
+  select array_agg(id order by commence_time) into real_games from (
+    select g2.id, g2.commence_time from games g2
+    where g2.id not like 'demo-%' and g2.completed is not true and g2.commence_time > now() + interval '2 hours'
+      and exists (select 1 from game_lines l where l.game_id = g2.id and l.market = 'h2h')
+    order by g2.commence_time limit 3) x;
 
   perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
   perform place_sports_bet(g, 'demo-nfl-done', 'h2h', 'home', 120);
-  perform place_sports_bet(g, 'demo-nba-1', 'spreads', 'away', 60);
+  if real_games[1] is not null then perform place_sports_bet(g, real_games[1], 'h2h', 'away', 60); end if;
   perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
   perform place_sports_bet(g, 'demo-nfl-done', 'spreads', 'away', 100);
-  perform place_sports_bet(g, 'demo-nfl-1', 'h2h', 'away', 80);
+  if real_games[2] is not null then perform place_sports_bet(g, real_games[2], 'h2h', 'away', 80); end if;
   perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
-  perform place_sports_bet(g, 'demo-nhl-1', 'totals', 'over', 50);
+  if real_games[3] is not null then perform place_sports_bet(g, real_games[3], 'h2h', 'home', 50); end if;
   foreach u in array coalesce(real_users, '{}') loop
     perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
     perform place_sports_bet(g, 'demo-nfl-done', 'h2h', 'home', 100);
-    perform place_sports_bet(g, 'demo-nfl-1', 'spreads', 'home', 50);
-    perform place_sports_bet(g, 'demo-nba-2', 'totals', 'under', 40);
+    if real_games[1] is not null then perform place_sports_bet(g, real_games[1], 'h2h', 'home', 50); end if;
+    if real_games[2] is not null then perform place_sports_bet(g, real_games[2], 'h2h', 'home', 40); end if;
   end loop;
   update games set commence_time = now() - interval '4 hours', completed = true, home_score = 27, away_score = 20
     where id = 'demo-nfl-done';
