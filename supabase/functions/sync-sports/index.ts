@@ -25,14 +25,13 @@ const FALLBACK_FLOOR = 20;
 let remaining: number | null = null; // from the x-requests-remaining header of the latest response
 const canSpend = (floor: number) => remaining === null || remaining > floor;
 // Player props (extra credits: 1 per market returned, per game). Only for these games, pulled once, within 24h of kickoff.
-// NFL: night games (kickoff 7pm ET or later, i.e. TNF, SNF, MNF) plus the dates below (holiday games, ET dates).
-// CFB: only the dates below (playoff games). Hand-kept: add next season's dates.
+//   NFL: night games (kickoff 7pm ET or later, i.e. TNF, SNF, MNF) automatically, plus PROP_PICKS.
+//   CFB: playoff games, found from ESPN's game label (see isPlayoff).
+//   PROP_PICKS: hand-kept list, one game a week (Game of the Week) plus holiday games. The game is found by its
+//   ET date and exact home team name as The Odds API writes it, e.g. { date: '2026-12-25', home: 'Kansas City Chiefs' }.
 const PROP_MARKETS = ['player_pass_yds', 'player_pass_tds', 'player_rush_yds', 'player_reception_yds', 'player_field_goals', 'player_pass_interceptions', 'player_anytime_td'];
 const PROP_HOURS = 24;
-const PROP_DATES: Record<string, string[]> = {
-  americanfootball_nfl: ['2026-11-26', '2026-11-27', '2026-12-25'], // Thanksgiving, Black Friday, Christmas
-  americanfootball_ncaaf: [], // college football playoff dates (ET), to be filled in
-};
+const PROP_PICKS: { date: string; home: string }[] = [];
 const BOOKMAKER = 'draftkings'; // preferred book; falls back to the first US book listed
 const API = 'https://api.the-odds-api.com/v4/sports';
 const ESPN: Record<string, string> = {
@@ -126,13 +125,14 @@ const espnEvents = async (sport: string, games: Finished[]) => {
 };
 
 // ESPN names teams like The Odds API ("Los Angeles Rams"); a game it can't match is reported, not guessed.
-const sameGame = (e: any, g: Finished) => {
+const sameTeams = (e: any, g: Finished) => {
   const teams = e.competitions[0].competitors;
   const home = teams.find((t: any) => t.homeAway === 'home');
   const away = teams.find((t: any) => t.homeAway === 'away');
-  return e.status.type.completed && home.team.displayName === g.home_team && away.team.displayName === g.away_team
+  return home.team.displayName === g.home_team && away.team.displayName === g.away_team
     && Math.abs(new Date(e.date).getTime() - new Date(g.commence_time).getTime()) < 86_400_000;
 };
+const sameGame = (e: any, g: Finished) => e.status.type.completed && sameTeams(e, g);
 
 async function scoresFromEspn(db: SupabaseClient, games: Finished[]) {
   let settled = 0;
@@ -166,8 +166,19 @@ async function scoresFromOdds(db: SupabaseClient, games: Finished[]) {
 // ---- Player props ----
 
 const etDate = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-const isPropGame = (sport: string, iso: string) =>
-  PROP_DATES[sport]?.includes(etDate(iso)) || (sport === 'americanfootball_nfl' && new Date(iso).getUTCHours() < 5);
+// ESPN labels playoff games in the scoreboard's competitions[0].notes[].headline, e.g. "College Football Playoff First Round Game".
+// (Field name from memory of ESPN's JSON; confirm on the first real CFP game: the response lists `props` per game.)
+const isPlayoff = (e: any) => (e.competitions[0].notes ?? []).some((n: any) => /playoff|\bCFP\b|national championship/i.test(n.headline ?? ''));
+
+async function playoffGameIds(games: Finished[]) {
+  if (!games.length) return new Set<string>();
+  const events = await espnEvents('americanfootball_ncaaf', games);
+  return new Set(games.filter((g) => events.some((e) => sameTeams(e, g) && isPlayoff(e))).map((g) => g.id));
+}
+
+const isPick = (g: Finished) => PROP_PICKS.some((p) => p.home === g.home_team && p.date === etDate(g.commence_time));
+const isPropGame = (g: Finished, playoff: Set<string>) =>
+  isPick(g) || playoff.has(g.id) || (g.sport === 'americanfootball_nfl' && new Date(g.commence_time).getUTCHours() < 5);
 
 // Same normalization on both sides (odds lines and box scores): "Odell Beckham Jr." -> "odell beckham".
 const playerKey = (name: string) =>
@@ -177,15 +188,16 @@ const playerKey = (name: string) =>
 type PropEvent = { bookmakers: { key: string; markets: { key: string; outcomes: { name: string; description?: string; price: number; point?: number }[] }[] }[] };
 
 async function syncProps(db: SupabaseClient) {
-  const sports = Object.keys(PROP_DATES);
+  const sports = ['americanfootball_nfl', 'americanfootball_ncaaf'];
   const until = new Date(Date.now() + PROP_HOURS * 3_600_000).toISOString();
-  const { data: games, error } = await db.from('games').select('id, sport, commence_time')
+  const { data: games, error } = await db.from('games').select('id, sport, home_team, away_team, commence_time')
     .in('sport', sports).gt('commence_time', new Date().toISOString()).lt('commence_time', until);
   if (error) throw error;
   const { data: have } = await db.from('game_props').select('game_id').in('game_id', games.map((g) => g.id));
   const done = new Set((have ?? []).map((r) => r.game_id));
+  const playoff = await playoffGameIds(games.filter((g) => g.sport === 'americanfootball_ncaaf' && !done.has(g.id)));
   const pulled: unknown[] = [];
-  for (const g of games.filter((g) => !done.has(g.id) && isPropGame(g.sport, g.commence_time))) {
+  for (const g of games.filter((g) => !done.has(g.id) && isPropGame(g, playoff))) {
     if (!canSpend(FLEX_FLOOR + PROP_MARKETS.length)) { pulled.push({ skipped: `credits at ${remaining}` }); break; }
     const ev = await fetchJson<PropEvent>(`/${g.sport}/events/${g.id}/odds`, { regions: 'us', markets: PROP_MARKETS.join(','), oddsFormat: 'american' });
     const book = ev.bookmakers.find((b) => b.key === BOOKMAKER) ?? ev.bookmakers[0];
