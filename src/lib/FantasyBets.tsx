@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { SubmitButton } from '../../../lib/SubmitButton';
-import { Text } from '../../../lib/Text';
-import { supabase } from '../../../lib/supabase';
-import type { FantasyBet, FantasyMatchup } from '../../../lib/types';
-import { colors, placeholder, ui } from '../../../lib/ui';
-import { WuCoin } from '../../../lib/WuCoin';
+import { useFocusEffect } from 'expo-router';
+import { SubmitButton } from './SubmitButton';
+import { Text } from './Text';
+import { supabase } from './supabase';
+import type { FantasyBet, FantasyMatchup } from './types';
+import { colors, placeholder, ui } from './ui';
+import { WuCoin } from './WuCoin';
 
 type Market = FantasyBet['market'];
 type BetPick = { matchup: FantasyMatchup; market: Market; team: string; point: number };
@@ -30,8 +30,8 @@ const spread = (point: number) => (point === 0 ? 'PK' : signed(point));
 const label = (market: Market, teamName: string, point: number) =>
   market === 'spread' ? `${teamName} ${spread(point)}` : `${teamName} ${market} ${point}`;
 
-export default function FantasyScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+// Yahoo matchups from the group's linked leagues, a bet slip, and your fantasy bets.
+export function FantasyBets({ groupId: id }: { groupId: string }) {
   const [matchups, setMatchups] = useState<FantasyMatchup[]>([]);
   const [owners, setOwners] = useState<Map<string, string>>(new Map());
   const [myTeams, setMyTeams] = useState<Set<string>>(new Set());
