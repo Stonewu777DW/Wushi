@@ -18,9 +18,10 @@ declare
   code text;
   b uuid;
   e uuid;
+  pp uuid;
   real_games text[];
 begin
-  if to_regclass('public.friendly_bets') is null or to_regclass('public.events') is null or to_regclass('public.fantasy_bets') is null or to_regclass('public.brackets') is null then
+  if to_regclass('public.friendly_bets') is null or to_regclass('public.events') is null or to_regclass('public.fantasy_bets') is null or to_regclass('public.brackets') is null or to_regclass('public.game_props') is null then
     raise exception 'Run the database update first, then this file';
   end if;
 
@@ -60,6 +61,13 @@ begin
     ('spreads', 'home', -3.5, -110), ('spreads', 'away', 3.5, -110)
   ) as m(market, outcome, point, price);
 
+  -- Player props on the finished game (settled below). Real prop lines appear when sync-sports pulls prime-time games.
+  insert into game_props (game_id, market, player, player_key, outcome, point, price) values
+    ('demo-nfl-done', 'player_pass_yds', 'Geno Smith', 'geno smith', 'over', 245.5, -115),
+    ('demo-nfl-done', 'player_pass_yds', 'Geno Smith', 'geno smith', 'under', 245.5, -105),
+    ('demo-nfl-done', 'player_anytime_td', 'Jaxon Smith-Njigba', 'jaxon smith njigba', 'yes', null, 120),
+    ('demo-nfl-done', 'player_anytime_td', 'Kenneth Walker III', 'kenneth walker', 'yes', null, -110);
+
   -- Up to three real upcoming games that have moneyline odds.
   select array_agg(id order by commence_time) into real_games from (
     select g2.id, g2.commence_time from games g2
@@ -81,9 +89,24 @@ begin
     if real_games[1] is not null then perform place_sports_bet(g, real_games[1], 'h2h', 'home', 50); end if;
     if real_games[2] is not null then perform place_sports_bet(g, real_games[2], 'h2h', 'home', 40); end if;
   end loop;
+  perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
+  select id into pp from game_props where game_id = 'demo-nfl-done' and player_key = 'geno smith' and outcome = 'over';
+  perform place_prop_bet(g, pp, 50);
+  perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
+  select id into pp from game_props where game_id = 'demo-nfl-done' and player_key = 'kenneth walker';
+  perform place_prop_bet(g, pp, 40);
+  foreach u in array coalesce(real_users, '{}') loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+    select id into pp from game_props where game_id = 'demo-nfl-done' and player_key = 'jaxon smith njigba';
+    perform place_prop_bet(g, pp, 30);
+  end loop;
   update games set commence_time = now() - interval '4 hours', completed = true, home_score = 27, away_score = 20
     where id = 'demo-nfl-done';
+  insert into prop_results (game_id, market, player_key, value) values
+    ('demo-nfl-done', 'player_pass_yds', 'geno smith', 262), ('demo-nfl-done', 'player_anytime_td', 'jaxon smith njigba', 1),
+    ('demo-nfl-done', 'player_anytime_td', 'kenneth walker', 0);
   perform settle_sports_bets();
+  perform settle_prop_bets();
 
   -- Friendly bets.
   -- 1. Resolved: Lee's line on poker night, proposed by Lee and confirmed by Kim. Counted last month, so last month has an award winner.

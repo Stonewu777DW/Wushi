@@ -25,6 +25,15 @@ const FLEX_FLOOR = 60;
 const FALLBACK_FLOOR = 20;
 let remaining: number | null = null; // from the x-requests-remaining header of the latest response
 const canSpend = (floor: number) => remaining === null || remaining > floor;
+// Player props (extra credits: 1 per market returned, per game). Only for these games, pulled once, within 24h of kickoff.
+// NFL: night games (kickoff 7pm ET or later, i.e. TNF, SNF, MNF) plus the dates below (holiday games, ET dates).
+// CFB: only the dates below (playoff games). Hand-kept: add next season's dates.
+const PROP_MARKETS = ['player_pass_yds', 'player_pass_tds', 'player_rush_yds', 'player_reception_yds', 'player_field_goals', 'player_pass_interceptions', 'player_anytime_td'];
+const PROP_HOURS = 24;
+const PROP_DATES: Record<string, string[]> = {
+  americanfootball_nfl: ['2026-11-26', '2026-11-27', '2026-12-25'], // Thanksgiving, Black Friday, Christmas
+  americanfootball_ncaaf: [], // college football playoff dates (ET), to be filled in
+};
 const BOOKMAKER = 'draftkings'; // preferred book; falls back to the first US book listed
 const API = 'https://api.the-odds-api.com/v4/sports';
 const ESPN: Record<string, string> = {
@@ -109,25 +118,31 @@ async function saveFinal(db: SupabaseClient, id: string, home_score: number, awa
 
 const day = (d: Date) => d.toISOString().slice(0, 10).replaceAll('-', '');
 
+const espnEvents = async (sport: string, games: Finished[]) => {
+  const times = games.map((g) => new Date(g.commence_time).getTime());
+  const range = `${day(new Date(Math.min(...times) - 86_400_000))}-${day(new Date(Math.max(...times) + 86_400_000))}`;
+  const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN[sport]}/scoreboard?dates=${range}&limit=300`);
+  if (!res.ok) throw new Error(`ESPN ${sport}: ${res.status}`);
+  return ((await res.json()).events ?? []) as any[];
+};
+
 // ESPN names teams like The Odds API ("Los Angeles Rams"); a game it can't match is reported, not guessed.
+const sameGame = (e: any, g: Finished) => {
+  const teams = e.competitions[0].competitors;
+  const home = teams.find((t: any) => t.homeAway === 'home');
+  const away = teams.find((t: any) => t.homeAway === 'away');
+  return e.status.type.completed && home.team.displayName === g.home_team && away.team.displayName === g.away_team
+    && Math.abs(new Date(e.date).getTime() - new Date(g.commence_time).getTime()) < 86_400_000;
+};
+
 async function scoresFromEspn(db: SupabaseClient, games: Finished[]) {
   let settled = 0;
   const unmatched: string[] = [];
   for (const sport of new Set(games.map((g) => g.sport))) {
     const mine = games.filter((g) => g.sport === sport);
-    const times = mine.map((g) => new Date(g.commence_time).getTime());
-    const range = `${day(new Date(Math.min(...times) - 86_400_000))}-${day(new Date(Math.max(...times) + 86_400_000))}`;
-    const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN[sport]}/scoreboard?dates=${range}&limit=300`);
-    if (!res.ok) throw new Error(`ESPN ${sport}: ${res.status}`);
-    const { events } = await res.json();
+    const events = await espnEvents(sport, mine);
     for (const g of mine) {
-      const done = (events ?? []).find((e: any) => {
-        const teams = e.competitions[0].competitors;
-        const home = teams.find((t: any) => t.homeAway === 'home');
-        const away = teams.find((t: any) => t.homeAway === 'away');
-        return e.status.type.completed && home.team.displayName === g.home_team && away.team.displayName === g.away_team
-          && Math.abs(new Date(e.date).getTime() - new Date(g.commence_time).getTime()) < 86_400_000;
-      });
+      const done = events.find((e) => sameGame(e, g));
       if (!done) { unmatched.push(`${g.away_team} @ ${g.home_team}`); continue; }
       const score = (side: string) => Number(done.competitions[0].competitors.find((t: any) => t.homeAway === side).score);
       await saveFinal(db, g.id, score('home'), score('away'));
@@ -149,6 +164,93 @@ async function scoresFromOdds(db: SupabaseClient, games: Finished[]) {
   }
 }
 
+// ---- Player props ----
+
+const etDate = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const isPropGame = (sport: string, iso: string) =>
+  PROP_DATES[sport]?.includes(etDate(iso)) || (sport === 'americanfootball_nfl' && new Date(iso).getUTCHours() < 5);
+
+// Same normalization on both sides (odds lines and box scores): "Odell Beckham Jr." -> "odell beckham".
+const playerKey = (name: string) =>
+  name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, ' ')
+    .split(/\s+/).filter((t) => t && !['jr', 'sr', 'ii', 'iii', 'iv', 'v'].includes(t)).join(' ');
+
+type PropEvent = { bookmakers: { key: string; markets: { key: string; outcomes: { name: string; description?: string; price: number; point?: number }[] }[] }[] };
+
+async function syncProps(db: SupabaseClient) {
+  const sports = Object.keys(PROP_DATES);
+  const until = new Date(Date.now() + PROP_HOURS * 3_600_000).toISOString();
+  const { data: games, error } = await db.from('games').select('id, sport, commence_time')
+    .in('sport', sports).gt('commence_time', new Date().toISOString()).lt('commence_time', until);
+  if (error) throw error;
+  const { data: have } = await db.from('game_props').select('game_id').in('game_id', games.map((g) => g.id));
+  const done = new Set((have ?? []).map((r) => r.game_id));
+  const pulled: unknown[] = [];
+  for (const g of games.filter((g) => !done.has(g.id) && isPropGame(g.sport, g.commence_time))) {
+    if (!canSpend(FLEX_FLOOR + PROP_MARKETS.length)) { pulled.push({ skipped: `credits at ${remaining}` }); break; }
+    const ev = await fetchJson<PropEvent>(`/${g.sport}/events/${g.id}/odds`, { regions: 'us', markets: PROP_MARKETS.join(','), oddsFormat: 'american' });
+    const book = ev.bookmakers.find((b) => b.key === BOOKMAKER) ?? ev.bookmakers[0];
+    const rows = (book?.markets ?? []).flatMap((m) =>
+      m.outcomes.filter((o) => o.description && (m.key === 'player_anytime_td' ? o.name === 'Yes' : o.name === 'Over' || o.name === 'Under')).map((o) => ({
+        game_id: g.id, market: m.key, player: o.description!, player_key: playerKey(o.description!),
+        outcome: o.name.toLowerCase(), point: o.point ?? null, price: o.price, updated_at: new Date().toISOString(),
+      })));
+    if (rows.length) {
+      const res = await db.from('game_props').upsert(rows, { onConflict: 'game_id,market,player_key,outcome' });
+      if (res.error) throw res.error;
+    }
+    pulled.push({ game: g.id, props: rows.length });
+  }
+  return pulled;
+}
+
+// Final stats from the ESPN box score for completed games that have open prop bets and no stats yet.
+const num = (x: string) => Number(x.split('/')[0]) || 0;
+async function propResultsFromEspn(db: SupabaseClient) {
+  const { data: games, error } = await db.from('games')
+    .select('id, sport, home_team, away_team, commence_time, prop_bets!inner(status)')
+    .eq('completed', true).eq('prop_bets.status', 'open');
+  if (error) throw error;
+  const unmatched: string[] = [];
+  for (const g of games as Finished[]) {
+    const { count } = await db.from('prop_results').select('*', { count: 'exact', head: true }).eq('game_id', g.id);
+    if (count) continue;
+    const event = (await espnEvents(g.sport, [g])).find((e: any) => sameGame(e, g));
+    if (!event) { unmatched.push(`${g.away_team} @ ${g.home_team}`); continue; }
+    const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN[g.sport]}/summary?event=${event.id}`);
+    if (!res.ok) throw new Error(`ESPN summary ${g.sport}: ${res.status}`);
+    const stats = new Map<string, number>(); // `${market}|${key}` -> value
+    const add = (market: string, name: string, v: number) => {
+      const k = `${market}|${playerKey(name)}`;
+      stats.set(k, (stats.get(k) ?? 0) + v);
+    };
+    for (const team of (await res.json()).boxscore?.players ?? []) {
+      for (const cat of team.statistics ?? []) {
+        const col = (label: string) => (cat.labels ?? []).indexOf(label);
+        for (const a of cat.athletes ?? []) {
+          const name = a.athlete.displayName, st: string[] = a.stats;
+          if (cat.name === 'passing') {
+            add('player_pass_yds', name, num(st[col('YDS')])); add('player_pass_tds', name, num(st[col('TD')])); add('player_pass_interceptions', name, num(st[col('INT')]));
+          } else if (cat.name === 'rushing') {
+            add('player_rush_yds', name, num(st[col('YDS')])); add('player_anytime_td', name, num(st[col('TD')]));
+          } else if (cat.name === 'receiving') {
+            add('player_reception_yds', name, num(st[col('YDS')])); add('player_anytime_td', name, num(st[col('TD')]));
+          } else if (cat.name === 'kicking') {
+            add('player_field_goals', name, num(st[col('FG')]));
+          }
+        }
+      }
+    }
+    const rows = [...stats].map(([k, value]) => { const [market, player_key] = k.split('|'); return { game_id: g.id, market, player_key, value }; });
+    const ins = await db.from('prop_results').upsert(rows);
+    if (ins.error) throw ins.error;
+    // Bets whose player has no stat line are refunded after 24h by settle_prop_bets; report them so name misses show up.
+    const { data: open } = await db.from('prop_bets').select('player, player_key, market').eq('game_id', g.id).eq('status', 'open');
+    for (const b of open ?? []) if (!stats.has(`${b.market}|${b.player_key}`)) unmatched.push(`${b.player} (${b.market})`);
+  }
+  return unmatched;
+}
+
 Deno.serve(async (req) => {
   if (req.headers.get('x-cron-secret') !== Deno.env.get('CRON_SECRET')) {
     return new Response('Forbidden', { status: 403 });
@@ -166,15 +268,19 @@ Deno.serve(async (req) => {
       if (!canSpend(ROUTINE_FLOOR)) { out.skipped = `credits at ${remaining}, routine pulls stopped`; break; }
       (out.synced as unknown[]).push(await syncSport(db, sport));
     }
+    out.props = await syncProps(db);
     const stuck = await unfinishedGames(db, 12); // ESPN had half a day to settle these
     await scoresFromOdds(db, stuck);
   } else if (mode === 'scores') {
     Object.assign(out, await scoresFromEspn(db, await unfinishedGames(db, GAME_HOURS)));
+    out.unmatchedProps = await propResultsFromEspn(db);
   } else {
     return new Response('mode must be odds or scores', { status: 400 });
   }
 
   const settled = await db.rpc('settle_sports_bets');
   if (settled.error) throw settled.error;
-  return Response.json({ ...out, settled: settled.data, creditsRemaining: remaining });
+  const props = await db.rpc('settle_prop_bets');
+  if (props.error) throw props.error;
+  return Response.json({ ...out, settled: settled.data, settledProps: props.data, creditsRemaining: remaining });
 });
