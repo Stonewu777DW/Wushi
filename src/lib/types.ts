@@ -27,6 +27,7 @@ export type GameLine = { market: SportsMarket; outcome: SportsOutcome; point: nu
 
 export type Game = {
   id: string;
+  sport: string;
   home_team: string;
   away_team: string;
   commence_time: string;
