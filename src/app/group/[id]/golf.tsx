@@ -71,7 +71,7 @@ export default function GolfScreen() {
       </View>
 
       <Text style={ui.title}>Handicaps</Text>
-      <Text style={ui.muted}>Average over par of your best 8 of your last 20 rounds.</Text>
+      <Text style={ui.muted}>Your best 8 of last 20 rounds.</Text>
       {handicaps.map((h) => (
         <View key={h.userId} style={ui.row}>
           <Text>{h.name}</Text>

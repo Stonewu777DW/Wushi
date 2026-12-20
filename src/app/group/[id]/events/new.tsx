@@ -8,14 +8,19 @@ import type { EventKind, GroupEvent } from '../../../../lib/types';
 import { colors, placeholder, ui } from '../../../../lib/ui';
 import { WuCoin } from '../../../../lib/WuCoin';
 import { SubmitButton } from '../../../../lib/SubmitButton';
-import { nextDays, parseTime } from '../../../../lib/dateInput';
+import { parseTime } from '../../../../lib/dateInput';
+import { DayPicker } from '../../../../lib/DayPicker';
 
-// Payout shares by place. Places past the end of the list get nothing.
+// Payout shares by place, typed as "4/3/1". Places past the end of the list get nothing.
 const SPLITS = [
-  { label: 'Top half', shares: [4, 3, 1, 0] },
-  { label: 'Top 2', shares: [3, 2] },
-  { label: 'Winner takes all', shares: [1] },
+  { label: 'Top half', shares: '4/3/1' },
+  { label: 'Top 2', shares: '3/2' },
+  { label: 'Winner takes all', shares: '1' },
 ];
+const parseShares = (text: string) => {
+  const parts = text.split('/').map((x) => Number(x.trim()));
+  return parts.every((n) => Number.isInteger(n) && n >= 0) && parts[0] > 0 ? parts : null;
+};
 
 export default function NewEventScreen() {
   // The Create sheet passes ?kind=golf|poker|other.
@@ -23,19 +28,19 @@ export default function NewEventScreen() {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<EventKind>(KINDS.find((k) => k.key === kindParam)?.key ?? 'golf');
   const [buyIn, setBuyIn] = useState('');
-  const [shares, setShares] = useState(SPLITS[0].shares);
-  const [days] = useState(nextDays); // computed on open, so "Today" is right even if the app stayed open overnight
-  const [day, setDay] = useState(days[0].date);
+  const [split, setSplit] = useState(SPLITS[0].shares);
+  const [day, setDay] = useState<Date | null>(new Date());
   const [time, setTime] = useState('7pm');
   const [location, setLocation] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const coins = Number(buyIn);
   const clock = parseTime(time);
-  const startsAt = clock && new Date(day.getFullYear(), day.getMonth(), day.getDate(), clock.h, clock.m);
-  const valid = name.trim().length > 0 && Number.isInteger(coins) && coins > 0 && startsAt !== null;
+  const shares = kind === 'poker' ? [1] : parseShares(split);
+  const startsAt = clock && day && new Date(day.getFullYear(), day.getMonth(), day.getDate(), clock.h, clock.m);
+  const valid = name.trim().length > 0 && Number.isInteger(coins) && coins > 0 && !!startsAt && shares !== null;
   // Preview for a foursome, the common case.
-  const preview = payouts((valid ? coins : 100) * 4, shares, 4);
+  const preview = payouts((valid ? coins : 100) * 4, shares ?? [1], 4);
 
   async function create() {
     setError(null);
@@ -67,31 +72,27 @@ export default function NewEventScreen() {
       <TextInput style={ui.input} placeholder="Buy-in per player (WuCoins)" placeholderTextColor={placeholder} keyboardType="number-pad" value={buyIn} onChangeText={setBuyIn} />
 
       <Text style={{ fontWeight: '700' }}>When</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {days.map((d) => (
-          <Pressable key={d.label} onPress={() => setDay(d.date)} style={[ui.pill, d.date === day && ui.pillActive]}>
-            <Text style={d.date === day ? ui.pillActiveText : undefined}>{d.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <DayPicker onChange={setDay} />
       <TextInput style={ui.input} placeholder="Time, e.g. 7pm or 19:30" placeholderTextColor={placeholder} maxLength={8} value={time} onChangeText={setTime} />
       {!clock && <Text style={ui.error}>Enter a time like 7pm, 7:30 pm or 19:30.</Text>}
       <TextInput style={ui.input} placeholder="Location (optional)" placeholderTextColor={placeholder} maxLength={80} value={location} onChangeText={setLocation} />
 
       {kind === 'poker' ? (
-        <Text style={ui.muted}>Everyone enters their final chip count and the pot is split in proportion to chips.</Text>
+        <Text style={ui.muted}>Enter chip counts at the end. Pot splits by chips.</Text>
       ) : (
         <>
           <Text style={{ fontWeight: '700' }}>Payout</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {SPLITS.map((s) => (
-              <Pressable key={s.label} onPress={() => setShares(s.shares)} style={[ui.pill, s.shares === shares && ui.pillActive]}>
-                <Text style={s.shares === shares ? ui.pillActiveText : undefined}>{s.label}</Text>
+              <Pressable key={s.label} onPress={() => setSplit(s.shares)} style={[ui.pill, s.shares === split && ui.pillActive]}>
+                <Text style={s.shares === split ? ui.pillActiveText : undefined}>{s.label}</Text>
               </Pressable>
             ))}
           </View>
+          <TextInput style={ui.input} placeholder="Or type shares, e.g. 5/3/2" placeholderTextColor={placeholder} maxLength={30} value={split} onChangeText={setSplit} />
+          {!shares && <Text style={ui.error}>Type whole numbers like 5/3/2, first place above 0.</Text>}
           <Text style={ui.muted}>
-            {kind === 'golf' ? 'Ranked by net score (score minus handicap).' : 'You rank the players when it’s over.'} With 4 players at{' '}
+            {kind === 'golf' ? 'Lowest net score wins.' : 'You rank everyone at the end.'} With 4 players at{' '}
             {valid ? coins : 100} each:
           </Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>

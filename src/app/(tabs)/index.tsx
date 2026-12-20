@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, type Href } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../../lib/Text';
 import { supabase } from '../../lib/supabase';
 import { Card, Section, Tap } from '../../lib/Card';
@@ -94,7 +94,7 @@ function GamesPage({ cards, href, more, kind }: { cards: GameCard[]; href: Href;
       ))}
       <Tap href={href} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
         <Text style={ui.link}>{more}</Text>
-        <Ionicons name="chevron-forward" size={15} color={colors.accent} />
+        <Icon name="chevron-right" size={15} color={colors.accent} />
       </Tap>
     </View>
   );
@@ -129,7 +129,7 @@ function Hero({ balance, standings, me }: { balance: number; standings: Standing
           </View>
           {rank > 0 && (
             <View style={[styles.stat, { backgroundColor: colors.raised }]}>
-              <Ionicons name="trophy" size={14} color={colors.accent} />
+              <Icon name="trophy" size={14} color={colors.accent} />
               <Text style={[ui.number, { fontSize: 14 }]}>{ordinal(rank)}</Text>
               <Text style={{ fontSize: 14, color: colors.muted }}>of {standings.length}</Text>
             </View>
@@ -198,7 +198,7 @@ export default function HomeScreen() {
     return (
       <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
         <Text style={ui.title}>Welcome to Wushi</Text>
-        <Text style={ui.muted}>Create a group for your friends, or join one with an invite code.</Text>
+        <Text style={ui.muted}>Start a group, or join with a code.</Text>
         <GroupForms />
         <InstallHint />
       </ScrollView>
@@ -231,7 +231,7 @@ export default function HomeScreen() {
           <View style={{ gap: 10 }}>
             {featured.length === 0 && (
               <Card href={`${base}/friendly/new` as Href}>
-                <Text style={ui.muted}>Nothing on yet. Make a line, or tap + to host an event.</Text>
+                <Text style={ui.muted}>Quiet in here. Tap + to start something.</Text>
               </Card>
             )}
             {featured.slice(0, 8).map((a) =>
@@ -241,11 +241,11 @@ export default function HomeScreen() {
             )}
             <View style={{ flexDirection: 'row', gap: 18 }}>
               <Tap href={`${base}/events` as Href} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Ionicons name="calendar" size={15} color={kinds.event.color} />
+                <Icon name="calendar" size={15} color={kinds.event.color} />
                 <Text style={ui.link}>All events</Text>
               </Tap>
               <Tap href={`${base}/brackets` as Href} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Ionicons name="git-network" size={15} color={kinds.bracket.color} />
+                <Icon name="tournament" size={15} color={kinds.bracket.color} />
                 <Text style={ui.link}>All brackets</Text>
               </Tap>
             </View>

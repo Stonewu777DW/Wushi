@@ -106,8 +106,8 @@ export default function FriendlyBetScreen() {
           </Text>
           {bet.maker_reward !== 0 && <WuCoin amount={Math.abs(bet.maker_reward)} size={22} />}
           <Text style={ui.muted}>
-            {bet.maker_reward > 0 && '40% or more of the coins were on the losing side.'}
-            {bet.maker_reward < 0 && '80% or more of the coins were on the winning side, so the maker covered the gap.'}
+            {bet.maker_reward > 0 && '40%+ bet wrong.'}
+            {bet.maker_reward < 0 && '80%+ bet right, so the maker paid.'}
             {bet.maker_reward === 0 && 'No bonus and no penalty.'}
           </Text>
         </View>
@@ -148,14 +148,14 @@ export default function FriendlyBetScreen() {
         <View style={ui.card}>
           <Text>Your line</Text>
           {bet.app_banks ? (
-            <Text style={ui.muted}>The app backs this bet, so you can't lose coins on it.</Text>
+            <Text style={ui.muted}>The app backs this one. No risk.</Text>
           ) : (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={ui.muted}>Held in case 80%+ ends up on the winner</Text>
+              <Text style={ui.muted}>Held in case 80%+ bet right</Text>
               <WuCoin amount={bet.escrow_held} size={16} />
             </View>
           )}
-          <Text style={ui.muted}>You propose the result once betting closes and another member confirms it. Or cancel now and refund every bet.</Text>
+          <Text style={ui.muted}>Call the result when betting closes. Someone confirms. Or cancel and refund.</Text>
           <SubmitButton variant="danger" label="Cancel bet" onPress={() => run(() => cancelBet(bet.id))} />
         </View>
       )}
@@ -168,9 +168,9 @@ export default function FriendlyBetScreen() {
                 {isMaker ? 'You' : name(bet.maker_id)} proposed: {label(bet.proposed_side)} won
               </Text>
               {isMaker ? (
-                <Text style={ui.muted}>Waiting for another member to confirm before anyone is paid. You can change your pick.</Text>
+                <Text style={ui.muted}>Waiting on someone to confirm. You can still change it.</Text>
               ) : (
-                <Text style={ui.muted}>Nobody is paid until a member other than the maker confirms it.</Text>
+                <Text style={ui.muted}>Pays out once someone confirms.</Text>
               )}
               {!isMaker && (
                 <SubmitButton label={`Confirm: ${label(bet.proposed_side)} won`} onPress={() => run(() => confirmResult(bet.id, bet.proposed_side!))} />

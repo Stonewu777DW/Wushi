@@ -1,7 +1,7 @@
 // The bracket drawn as columns, one per round, scrolling sideways. Used for picking, for showing someone's
 // picks against the real results, and for the results themselves.
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from './Text';
 import { participants, points, roundCount, roundMatches, roundName, type Winners } from './brackets';
 import { colors, kinds } from './ui';
@@ -59,8 +59,8 @@ export function BracketView({ entrants, slots, results, highlight, onPick }: {
                       >
                         {seed === undefined ? 'TBD' : entrants[seed - 1]}
                       </Text>
-                      {right && <Ionicons name="checkmark-circle" size={15} color={colors.accent} />}
-                      {wrong && <Ionicons name="close-circle" size={15} color={colors.danger} />}
+                      {right && <Icon name="check-circle" size={15} color={colors.accent} />}
+                      {wrong && <Icon name="close-circle" size={15} color={colors.danger} />}
                     </Pressable>
                   );
                 })}

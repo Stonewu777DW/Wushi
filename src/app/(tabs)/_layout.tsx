@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../../lib/Text';
 import { useActiveGroup } from '../../lib/activeGroup';
 import { useSession } from '../../lib/session';
@@ -9,9 +9,9 @@ import { useUnreadCount } from '../../lib/notifications';
 import { colors } from '../../lib/ui';
 import { WuCoin } from '../../lib/WuCoin';
 
-type IconName = keyof typeof Ionicons.glyphMap;
+type IconName = keyof typeof Icon.glyphMap;
 const icon = (name: IconName) => ({ focused, size }: { focused: boolean; size: number }) => (
-  <Ionicons name={name} size={size} color={focused ? colors.accent : colors.muted} />
+  <Icon name={name} size={size} color={focused ? colors.accent : colors.muted} />
 );
 
 function GroupSwitcher() {
@@ -20,7 +20,7 @@ function GroupSwitcher() {
     <Link href="/groups" asChild>
       <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, maxWidth: 220 }}>
         <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '700' }}>{group?.name ?? 'Wushi'}</Text>
-        <Ionicons name="chevron-down" size={16} color={colors.accent} />
+        <Icon name="chevron-down" size={16} color={colors.accent} />
       </Pressable>
     </Link>
   );
@@ -35,7 +35,7 @@ function TopBarRight() {
       {group && <WuCoin amount={balance} size={20} />}
       <Link href="/notifications" asChild>
         <Pressable accessibilityRole="button" accessibilityLabel={unread ? `Notifications, ${unread} new` : 'Notifications'}>
-          <Ionicons name="notifications-outline" size={22} color={colors.text} />
+          <Icon name="bell-outline" size={22} color={colors.text} />
           {unread > 0 && (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{unread > 9 ? '9+' : unread}</Text>
@@ -57,7 +57,7 @@ function CreateButton() {
         onPress={() => router.push('/create')}
         style={{ width: 52, height: 52, borderRadius: 26, marginTop: -14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}
       >
-        <Ionicons name="add" size={32} color={colors.onAccent} />
+        <Icon name="plus" size={32} color={colors.onAccent} />
       </Pressable>
     </View>
   );
@@ -78,11 +78,11 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.border },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home') }} />
-      <Tabs.Screen name="my-bets" options={{ title: 'My Bets', tabBarIcon: icon('receipt-outline') }} />
-      <Tabs.Screen name="add" options={{ title: 'Create', tabBarButton: () => <CreateButton /> }} />
+      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline') }} />
+      <Tabs.Screen name="my-bets" options={{ title: 'My Bets', tabBarIcon: icon('receipt-text-outline') }} />
+      <Tabs.Screen name="plus" options={{ title: 'Create', tabBarButton: () => <CreateButton /> }} />
       <Tabs.Screen name="leaderboard" options={{ title: 'Leaderboard', tabBarIcon: icon('trophy-outline') }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('person-circle-outline') }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('account-circle-outline') }} />
     </Tabs>
   );
 }

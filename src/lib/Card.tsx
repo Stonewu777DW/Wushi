@@ -3,12 +3,12 @@
 import type { ReactNode } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Link, router, type Href } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from './Text';
 import type { ActivityType } from './activity';
 import { colors, kinds, ui } from './ui';
 
-type IconName = keyof typeof Ionicons.glyphMap;
+type IconName = keyof typeof Icon.glyphMap;
 
 // Pressable that sinks slightly while held, so every tap visibly lands. With href it navigates.
 export function Tap({ href, onPress, disabled, style, children, label }: {
@@ -58,11 +58,11 @@ export function Section({ title, href, children }: { title: string; href?: Href;
 }
 
 const KIND_ICONS: Record<ActivityType | 'bracket', IconName> = {
-  friendly: 'people',
+  friendly: 'handshake',
   event: 'calendar',
-  sports: 'ticket',
-  fantasy: 'trophy',
-  bracket: 'git-network',
+  sports: 'scoreboard',
+  fantasy: 'football-helmet',
+  bracket: 'tournament',
 };
 
 // Rounded tile with the kind's icon on a tint of its colour. icon overrides the default (e.g. golf, poker).
@@ -70,7 +70,7 @@ export function KindIcon({ kind, icon, size = 34 }: { kind: ActivityType | 'brac
   const color = kinds[kind].color;
   return (
     <View style={{ width: size, height: size, borderRadius: size * 0.3, alignItems: 'center', justifyContent: 'center', backgroundColor: `${color}22` }}>
-      <Ionicons name={icon ?? KIND_ICONS[kind]} size={size * 0.55} color={color} />
+      <Icon name={icon ?? KIND_ICONS[kind]} size={size * 0.55} color={color} />
     </View>
   );
 }
