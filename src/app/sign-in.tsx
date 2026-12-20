@@ -55,6 +55,7 @@ export default function SignIn() {
         <Text style={[ui.link, { textAlign: 'center' }]}>New here? Create account</Text>
       </Pressable>
       {error && <Text style={ui.error}>{error}</Text>}
+      <Text style={[ui.muted, { textAlign: 'center' }]}>Forgot password? Ask Stone to reset it.</Text>
       <InstallHint />
     </View>
   );
