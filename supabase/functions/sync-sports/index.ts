@@ -5,7 +5,9 @@
 //                         probably finished. Costs no Odds API credits. Then settles bets.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
-// Must match SPORTS in src/lib/sports.ts.
+// Must match SPORTS in src/lib/sports.ts. Listed in priority order: only the first MAX_LEAGUES in-season
+// leagues get odds, which keeps daily pulls inside the Odds API free tier (500 credits/month, ~90 per league).
+const MAX_LEAGUES = 4;
 const SPORTS = ['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba', 'baseball_mlb', 'icehockey_nhl'];
 const BOOKMAKER = 'draftkings'; // preferred book; falls back to the first US book listed
 const API = 'https://api.the-odds-api.com/v4/sports';
@@ -138,7 +140,7 @@ Deno.serve(async (req) => {
     // The /sports listing is free; skipping off-season leagues saves 3 credits each per run.
     const active = new Set((await fetchJson<{ key: string; active: boolean }[]>('')).filter((s) => s.active).map((s) => s.key));
     out.synced = [];
-    for (const sport of SPORTS.filter((s) => active.has(s))) (out.synced as unknown[]).push(await syncSport(db, sport));
+    for (const sport of SPORTS.filter((s) => active.has(s)).slice(0, MAX_LEAGUES)) (out.synced as unknown[]).push(await syncSport(db, sport));
     const stuck = await unfinishedGames(db, 12); // ESPN had half a day to settle these
     await scoresFromOdds(db, stuck);
   } else if (mode === 'scores') {
