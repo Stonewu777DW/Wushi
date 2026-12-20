@@ -1,15 +1,30 @@
 // Two modes, both run on a schedule (see README). Secrets: ODDS_API_KEY, CRON_SECRET.
-//   ?mode=odds   (daily)  games and lines from The Odds API, only for leagues with games in the next 36 hours. Scores come from The Odds API only for games
+//   ?mode=odds   (daily)  games and lines from The Odds API on a fixed per-league schedule. Scores come from The Odds API only for games
 //                         ESPN failed to settle.
 //   ?mode=scores (hourly) final scores from ESPN's free scoreboard, only for games with open bets that have
 //                         probably finished. Costs no Odds API credits. Then settles bets.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
-// Must match SPORTS in src/lib/sports.ts. Listed in priority order: odds are pulled only for leagues with a game
-// starting within LOOKAHEAD_HOURS, and at most MAX_LEAGUES of them per run (3 credits each, free tier is 500/month).
-const MAX_LEAGUES = 4;
-const LOOKAHEAD_HOURS = 36;
+// Must match SPORTS in src/lib/sports.ts. Listed in priority order; at most MAX_LEAGUES in-season leagues are
+// pulled per run (3 credits each). Each league has a fixed pull schedule (UTC), so credits are predictable.
+const MAX_LEAGUES = 5;
 const SPORTS = ['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba', 'basketball_ncaab', 'baseball_mlb', 'icehockey_nhl'];
+const EVERY_OTHER_DAY = (d: Date) => Math.floor(d.getTime() / 86_400_000) % 2 === 0;
+const SCHEDULE: Record<string, (d: Date) => boolean> = {
+  americanfootball_nfl: (d) => [3, 6].includes(d.getUTCDay()), // Wed (Thu game, early lines) + Sat (Sun/Mon games)
+  americanfootball_ncaaf: (d) => [3, 5].includes(d.getUTCDay()), // Wed + Fri (Saturday games)
+  basketball_nba: EVERY_OTHER_DAY,
+  basketball_ncaab: EVERY_OTHER_DAY,
+  baseball_mlb: EVERY_OTHER_DAY,
+  icehockey_nhl: EVERY_OTHER_DAY,
+};
+// Free tier is 500 credits/month. Routine pulls stop when the Odds API says this few remain, extra pulls
+// (flex) stop sooner, and the open-bet score fallback goes lowest. Nothing ever spends below FALLBACK_FLOOR.
+const ROUTINE_FLOOR = 100;
+const FLEX_FLOOR = 60;
+const FALLBACK_FLOOR = 20;
+let remaining: number | null = null; // from the x-requests-remaining header of the latest response
+const canSpend = (floor: number) => remaining === null || remaining > floor;
 const BOOKMAKER = 'draftkings'; // preferred book; falls back to the first US book listed
 const API = 'https://api.the-odds-api.com/v4/sports';
 const ESPN: Record<string, string> = {
@@ -42,14 +57,10 @@ async function fetchJson<T>(path: string, params: Record<string, string> = {}): 
   const query = new URLSearchParams({ apiKey: Deno.env.get('ODDS_API_KEY')!, ...params });
   const res = await fetch(`${API}${path}?${query}`);
   if (!res.ok) throw new Error(`Odds API ${path}: ${res.status} ${await res.text()}`);
+  const left = res.headers.get('x-requests-remaining');
+  if (left !== null) remaining = Number(left);
+  console.log(`Odds API ${path} credits remaining: ${remaining}`);
   return res.json();
-}
-
-// The /events listing costs no credits, so it decides whether an odds pull (3 credits) is worth it.
-async function hasGamesSoon(sport: string) {
-  const events = await fetchJson<{ commence_time: string }[]>(`/${sport}/events`);
-  const until = Date.now() + LOOKAHEAD_HOURS * 3_600_000;
-  return events.some((e) => new Date(e.commence_time).getTime() <= until);
 }
 
 async function syncSport(db: SupabaseClient, sport: string) {
@@ -129,6 +140,7 @@ async function scoresFromEspn(db: SupabaseClient, games: Finished[]) {
 // Fallback: The Odds API scores, only for sports that still have stuck games (2 credits each).
 async function scoresFromOdds(db: SupabaseClient, games: Finished[]) {
   for (const sport of new Set(games.map((g) => g.sport))) {
+    if (!canSpend(FALLBACK_FLOOR)) break;
     const scores = await fetchJson<ScoreEvent[]>(`/${sport}/scores`, { daysFrom: '3' });
     for (const s of scores.filter((s) => s.completed && s.scores)) {
       const score = (team: string) => Number(s.scores!.find((x) => x.name === team)!.score);
@@ -146,12 +158,13 @@ Deno.serve(async (req) => {
   const out: Record<string, unknown> = {};
 
   if (mode === 'odds') {
-    // The /sports and /events listings are free. Pay for odds only when a league has a game coming up.
+    // The /sports listing is free (it also reports the credits left). Pull only in-season leagues that are due today.
+    const now = new Date();
     const active = new Set((await fetchJson<{ key: string; active: boolean }[]>('')).filter((s) => s.active).map((s) => s.key));
     out.synced = [];
-    for (const sport of SPORTS.filter((s) => active.has(s))) {
-      if ((out.synced as unknown[]).length >= MAX_LEAGUES) break;
-      if (await hasGamesSoon(sport)) (out.synced as unknown[]).push(await syncSport(db, sport));
+    for (const sport of SPORTS.filter((s) => active.has(s) && SCHEDULE[s](now)).slice(0, MAX_LEAGUES)) {
+      if (!canSpend(ROUTINE_FLOOR)) { out.skipped = `credits at ${remaining}, routine pulls stopped`; break; }
+      (out.synced as unknown[]).push(await syncSport(db, sport));
     }
     const stuck = await unfinishedGames(db, 12); // ESPN had half a day to settle these
     await scoresFromOdds(db, stuck);
@@ -163,5 +176,5 @@ Deno.serve(async (req) => {
 
   const settled = await db.rpc('settle_sports_bets');
   if (settled.error) throw settled.error;
-  return Response.json({ ...out, settled: settled.data });
+  return Response.json({ ...out, settled: settled.data, creditsRemaining: remaining });
 });
