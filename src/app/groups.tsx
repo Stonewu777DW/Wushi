@@ -1,16 +1,16 @@
-import { FlatList, Pressable, Share, View } from 'react-native';
+import { useState } from 'react';
+import { FlatList, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Text } from '../lib/Text';
 import { useActiveGroup } from '../lib/activeGroup';
 import { GroupForms } from '../lib/GroupForms';
-import type { Group } from '../lib/types';
+import { shareInvite } from '../lib/invite';
 import { colors, ui } from '../lib/ui';
-
-const invite = (g: Group) => Share.share({ message: `Join my Wushi group "${g.name}" with code ${g.invite_code}` });
 
 // Group switcher and management: pick the active group, invite friends, create or join another.
 export default function GroupsScreen() {
   const { groups, group: active, setActive, error } = useActiveGroup();
+  const [copied, setCopied] = useState<string | null>(null);
 
   return (
     <FlatList
@@ -27,8 +27,8 @@ export default function GroupsScreen() {
               <Text style={{ fontSize: 18, fontWeight: '700' }}>{item.name}</Text>
               <Text style={ui.muted}>{isActive ? 'Active group' : 'Tap to switch'}</Text>
             </Pressable>
-            <Pressable onPress={() => invite(item)}>
-              <Text style={ui.link}>Invite friends ({item.invite_code})</Text>
+            <Pressable onPress={() => shareInvite(item).then((r) => setCopied(r === 'copied' ? item.id : null))}>
+              <Text style={ui.link}>{copied === item.id ? 'Invite link copied' : 'Invite friends'}</Text>
             </Pressable>
           </View>
         );

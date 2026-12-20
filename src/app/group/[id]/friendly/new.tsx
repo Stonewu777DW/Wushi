@@ -77,14 +77,19 @@ export default function NewFriendlyBet() {
         <TextInput style={[ui.input, { flex: 1, minWidth: 0 }]} placeholderTextColor={placeholder} placeholder="Side B" value={sideB} onChangeText={setSideB} maxLength={30} />
       </View>
 
-      <Text>Who is it about?</Text>
-      <Text style={ui.muted}>They won't see it till it's over.</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Chip label="No one" selected={subjectId === null} onPress={() => setSubjectId(null)} />
-        {members.map((m) => (
-          <Chip key={m.user_id} label={m.name} selected={subjectId === m.user_id} onPress={() => setSubjectId(m.user_id)} />
-        ))}
-      </View>
+      {/* With nobody else in the group, "No one" is the only answer, so skip the question. */}
+      {members.length > 0 && (
+        <>
+          <Text>Who is it about?</Text>
+          <Text style={ui.muted}>They won't see it till it's over.</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Chip label="No one" selected={subjectId === null} onPress={() => setSubjectId(null)} />
+            {members.map((m) => (
+              <Chip key={m.user_id} label={m.name} selected={subjectId === m.user_id} onPress={() => setSubjectId(m.user_id)} />
+            ))}
+          </View>
+        </>
+      )}
 
       <Text>Betting closes in</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

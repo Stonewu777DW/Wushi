@@ -47,6 +47,8 @@ export function Pager({ pages, initial, fill, onChange }: { pages: Page[]; initi
 
   return (
     <View style={fill ? { flex: 1 } : undefined}>
+      {/* One page needs no tabs. */}
+      {pages.length > 1 && (
       <ScrollView ref={tabBar} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: fill ? 16 : 0, paddingVertical: fill ? 10 : 0 }}>
         {pages.map((p, i) => (
           <View key={p.key} onLayout={(e) => { tabX.current[p.key] = e.nativeEvent.layout.x; }}>
@@ -56,6 +58,7 @@ export function Pager({ pages, initial, fill, onChange }: { pages: Page[]; initi
           </View>
         ))}
       </ScrollView>
+      )}
       <View style={fill ? { flex: 1 } : { marginTop: 14 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {width > 0 && (
           <ScrollView
