@@ -1,0 +1,16 @@
+# Free-tier Supabase pauses a project after about a week without API traffic, which breaks the installed app
+# ("Failed to fetch"). One tiny read every 3 days keeps it awake. Uses the public publishable key, no secrets.
+name: Keep Supabase awake
+on:
+  schedule:
+    - cron: '0 12 */3 * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sf "https://dyqqwhckqarqnxeyjyss.supabase.co/rest/v1/games?select=id&limit=1" \
+            -H "apikey: $KEY" -o /dev/null
+        env:
+          KEY: sb_publishable_EvJMZpB2tiNZa1fLxc98cQ_vXJ0za0D

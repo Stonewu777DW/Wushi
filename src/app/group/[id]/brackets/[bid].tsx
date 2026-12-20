@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../../../../lib/Text';
 import { useSession } from '../../../../lib/session';
 import { supabase } from '../../../../lib/supabase';
@@ -144,8 +144,8 @@ export default function BracketScreen() {
         <Section title={mine ? 'Your picks' : 'The bracket'}>
           <Text style={ui.muted}>
             {mine
-              ? `Tap the winner of every match. ${picked} of ${size - 1} picked.${mine.picks_submitted_at ? ' Submitted, you can change them until picks lock.' : ''}`
-              : 'Join to make your picks. Everyone’s picks stay hidden until they lock.'}
+              ? `Tap the winner of every match. ${picked} of ${size - 1} picked.${mine.picks_submitted_at ? ' Saved. Change them till picks lock.' : ''}`
+              : 'Join to pick. Picks stay hidden till they lock.'}
           </Text>
           <BracketView entrants={b.entrants} slots={mine ? draft : []} onPick={mine && open ? (m, seed) => setDraft(setPick(size, draft, m, seed)) : undefined} />
           {mine && open && (
@@ -175,7 +175,7 @@ export default function BracketScreen() {
           {resultPick !== null && (
             <SubmitButton label={`Confirm: ${b.entrants[resultPick - 1]} won`} onPress={run(() => enterResult(b.id, nextMatch, resultPick))} />
           )}
-          {nextMatch === size - 1 && <Text style={ui.muted}>This is the final: entering it scores everyone and pays the pot.</Text>}
+          {nextMatch === size - 1 && <Text style={ui.muted}>Final match. This pays out the pot.</Text>}
         </Card>
       )}
 
@@ -213,13 +213,13 @@ export default function BracketScreen() {
               </>
             ) : (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Ionicons name={p.picks_submitted_at ? 'checkmark-circle' : 'time-outline'} size={16} color={p.picks_submitted_at ? colors.accent : colors.muted} />
+                <Icon name={p.picks_submitted_at ? 'check-circle' : 'clock-outline'} size={16} color={p.picks_submitted_at ? colors.accent : colors.muted} />
                 <Text style={ui.muted}>{p.picks_submitted_at ? 'Picks in' : 'No picks yet'}</Text>
               </View>
             )}
           </Pressable>
         ))}
-        {locked && <Text style={ui.muted}>Correct picks score 1, 2, 4, 8 points by round. The top score takes the pot; ties split it.</Text>}
+        {locked && <Text style={ui.muted}>Points double each round. Top score wins, ties split.</Text>}
       </Section>
 
       {open && !locked && isHost && (

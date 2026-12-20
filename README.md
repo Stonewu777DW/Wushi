@@ -13,6 +13,22 @@ Betting between friends with WuCoins. Expo (React Native) + TypeScript, Supabase
 
 `.github/workflows/deploy-web.yml` deploys the web build to Expo Hosting (needs the `EXPO_TOKEN` repo secret). Each pull request gets a preview link, shown in the "Deploy web" job summary; merging to `main` updates https://wushi.expo.app, the link to share with friends.
 
+### Install on a phone
+
+The web build is an installable app (no app store): `public/manifest.json` + `public/index.html` (Apple home-screen tags). Friends open https://wushi.expo.app in Safari (iPhone) or Chrome (Android) and use "Add to Home Screen"; the sign-in screen shows how.
+
+`.github/workflows/keep-alive.yml` reads the database every 3 days so the free-tier Supabase project never pauses (a paused project shows "Failed to fetch" in the app).
+
+### Reset a password
+
+There is no email, so there is no self-serve reset. In the Supabase SQL editor, replace both values and run:
+
+```sql
+update auth.users
+set encrypted_password = extensions.crypt('new-password', extensions.gen_salt('bf'))
+where email = lower('username') || '@users.wushi.app';
+```
+
 ### Sports lines and auto-settlement
 
 The app is the house for sports bets on NFL, NBA, MLB and NHL. `supabase/functions/sync-sports` pulls games and lines (moneyline, spread, total; DraftKings when listed) and final scores from [The Odds API](https://the-odds-api.com), then settles open bets. To add a league, add its Odds API key to `SPORTS` in `src/lib/sports.ts` and in the function (leagues that can draw, like soccer, need a `draw` outcome first).

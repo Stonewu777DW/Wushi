@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../../lib/Text';
 import * as ImagePicker from 'expo-image-picker';
 import { Avatar } from '../../lib/Avatar';
@@ -66,7 +66,7 @@ export default function ProfileScreen() {
       <View style={styles.header}>
         <Tap onPress={pickAvatar} label="Change photo">
           <Avatar url={profile.avatar_url} name={profile.display_name ?? profile.username} size={104} ring={colors.accent} />
-          <View style={styles.camera}><Ionicons name="camera" size={16} color={colors.onAccent} /></View>
+          <View style={styles.camera}><Icon name="camera" size={16} color={colors.onAccent} /></View>
         </Tap>
         <Text style={ui.title}>{profile.display_name || profile.username}</Text>
         <Text style={ui.muted}>@{profile.username}</Text>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useActiveGroup } from './activeGroup';
 import { SubmitButton } from './SubmitButton';
 import { supabase } from './supabase';
@@ -175,7 +175,7 @@ export function GameCard({ game: g, open, onToggle, staked, picked, onPick }: {
               <WuCoin amount={staked} size={13} />
             </View>
           )}
-          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
         </View>
         {open && <ColumnLabels labels={['SPREAD', 'TOTAL', 'MONEY']} width={COL} />}
         {[{ name: g.away_team, side: 'away' as const, total: 'over' as const }, { name: g.home_team, side: 'home' as const, total: 'under' as const }].map((t) => (
@@ -297,7 +297,7 @@ function BetSlip({ picks, groupId, onRemove, onClose, onPlaced }: {
           </View>
         )}
         <Pressable accessibilityRole="button" accessibilityLabel="Close bet slip" onPress={onClose} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name="close" size={18} color={colors.text} />
+          <Icon name="close" size={18} color={colors.text} />
         </Pressable>
       </View>
       {parlay && (
@@ -309,7 +309,7 @@ function BetSlip({ picks, groupId, onRemove, onClose, onPlaced }: {
                 <Text numberOfLines={1} style={[ui.muted, { fontSize: 12 }]}>{p.game}</Text>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${p.label}`} onPress={() => onRemove(p.key)} hitSlop={8}>
-                <Ionicons name="remove-circle-outline" size={22} color={colors.muted} />
+                <Icon name="minus-circle-outline" size={22} color={colors.muted} />
               </Pressable>
             </View>
           ))}

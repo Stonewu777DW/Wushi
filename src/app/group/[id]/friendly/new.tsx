@@ -9,12 +9,12 @@ import { colors, placeholder, ui } from '../../../../lib/ui';
 import { SubmitButton } from '../../../../lib/SubmitButton';
 
 const DAY = 86_400_000;
-// Longer bets pay the maker more for a good line, so the length is a deliberate choice.
+// Quick picks for how long betting stays open; any whole number of days can be typed.
 const DURATIONS = [
-  { label: '1 day', ms: DAY },
-  { label: '1 week', ms: 7 * DAY },
-  { label: '1 month', ms: 30 * DAY },
-  { label: '1 year', ms: 365 * DAY },
+  { label: '1 day', days: '1' },
+  { label: '1 week', days: '7' },
+  { label: '1 month', days: '30' },
+  { label: '1 year', days: '365' },
 ];
 const SIGNIFICANCE: { label: string; value: FriendlyBet['significance'] }[] = [
   { label: 'Small', value: 'small' },
@@ -38,7 +38,7 @@ export default function NewFriendlyBet() {
   const [sideA, setSideA] = useState('Yes');
   const [sideB, setSideB] = useState('No');
   const [subjectId, setSubjectId] = useState<string | null>(null);
-  const [duration, setDuration] = useState(DURATIONS[1]);
+  const [days, setDays] = useState('7');
   const [appBanks, setAppBanks] = useState(false);
   const [significance, setSignificance] = useState<FriendlyBet['significance']>('small');
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +58,7 @@ export default function NewFriendlyBet() {
         sideA: sideA.trim(),
         sideB: sideB.trim(),
         subjectId,
-        closesAt: new Date(Date.now() + duration.ms),
+        closesAt: new Date(Date.now() + Number(days) * DAY),
         significance,
         appBanks,
       });
@@ -78,7 +78,7 @@ export default function NewFriendlyBet() {
       </View>
 
       <Text>Who is it about?</Text>
-      <Text style={ui.muted}>They won't see this bet until it's resolved, and can't bet on it.</Text>
+      <Text style={ui.muted}>They won't see it till it's over.</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Chip label="No one" selected={subjectId === null} onPress={() => setSubjectId(null)} />
         {members.map((m) => (
@@ -89,9 +89,11 @@ export default function NewFriendlyBet() {
       <Text>Betting closes in</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {DURATIONS.map((d) => (
-          <Chip key={d.label} label={d.label} selected={d === duration} onPress={() => setDuration(d)} />
+          <Chip key={d.label} label={d.label} selected={d.days === days} onPress={() => setDays(d.days)} />
         ))}
       </View>
+      <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Or type days, e.g. 3" keyboardType="number-pad"
+        value={days} onChangeText={(t) => setDays(t.replace(/\D/g, ''))} maxLength={3} />
 
       <Text>How big a deal is it?</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -99,7 +101,7 @@ export default function NewFriendlyBet() {
           <Chip key={x.value} label={x.label} selected={x.value === significance} onPress={() => setSignificance(x.value)} />
         ))}
       </View>
-      <Text style={ui.muted}>Bigger and longer bets need bigger stakes and pay the maker more for a good line.</Text>
+      <Text style={ui.muted}>Bigger and longer = higher stakes, bigger bonus.</Text>
 
       <Text>Who backs the bet?</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -108,17 +110,17 @@ export default function NewFriendlyBet() {
       </View>
       <Text style={ui.muted}>
         {appBanks
-          ? "No risk to you. You still earn a bonus if 40% or more of the coins land on the losing side."
-          : 'You earn a bonus if 40% or more of the coins land on the losing side, and pay the gap if 80% or more land on the winning side.'}
+          ? "No risk. Bonus if 40%+ bet wrong."
+          : 'Bonus if 40%+ bet wrong. You pay if 80%+ bet right.'}
       </Text>
 
       <Text style={liveBets >= MAX_LIVE_BETS ? ui.error : ui.muted}>
         {liveBets >= MAX_LIVE_BETS
-          ? `You already have ${MAX_LIVE_BETS} live bets in this group. Settle or cancel one to make another.`
+          ? `You have ${MAX_LIVE_BETS} live bets. Close one first.`
           : `Live bets: ${liveBets} of ${MAX_LIVE_BETS}`}
       </Text>
       {error && <Text style={ui.error}>{error}</Text>}
-      <SubmitButton label="Post line" disabled={!title.trim() || liveBets >= MAX_LIVE_BETS} onPress={submit} />
+      <SubmitButton label="Post line" disabled={!title.trim() || !(Number(days) > 0) || liveBets >= MAX_LIVE_BETS} onPress={submit} />
     </ScrollView>
   );
 }
