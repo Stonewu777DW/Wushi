@@ -11,7 +11,7 @@ const MAX_LEAGUES = 5;
 const SPORTS = ['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba', 'basketball_ncaab', 'baseball_mlb', 'icehockey_nhl'];
 const EVERY_OTHER_DAY = (d: Date) => Math.floor(d.getTime() / 86_400_000) % 2 === 0;
 const SCHEDULE: Record<string, (d: Date) => boolean> = {
-  americanfootball_nfl: (d) => [3, 6].includes(d.getUTCDay()), // Wed (Thu game, early lines) + Sat (Sun/Mon games)
+  americanfootball_nfl: (d) => [2, 4, 0].includes(d.getUTCDay()), // Tue (next week's lines incl. Thu game), Thu, Sun
   americanfootball_ncaaf: (d) => [3, 5].includes(d.getUTCDay()), // Wed + Fri (Saturday games)
   basketball_nba: EVERY_OTHER_DAY,
   basketball_ncaab: EVERY_OTHER_DAY,
