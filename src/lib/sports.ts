@@ -1,4 +1,4 @@
-// Leagues offered for sports bets, in priority order: sync-sports pulls odds only for the first 4 in season. Keys are The Odds API sport keys and must match SPORTS in supabase/functions/sync-sports.
+// Leagues offered for sports bets, in display order. Keys are The Odds API sport keys and must match SPORTS in supabase/functions/sync-sports.
 export const SPORTS = [
   { key: 'americanfootball_nfl', label: 'NFL' },
   { key: 'americanfootball_ncaaf', label: 'CFB' },
