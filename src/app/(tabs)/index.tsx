@@ -74,7 +74,7 @@ const gameTime = (iso: string) =>
 type GameCard = { id: string; top: string; bottom: string; at: string };
 
 // Horizontal row of matchups: team badge + name per line, kickoff underneath.
-function GameRow({ title, href, empty, cards, kind }: { title: string; href: Href; empty?: string; cards: GameCard[]; kind: 'sports' | 'fantasy' }) {
+function GameRow({ title, href, empty, cards, kind }: { title: string; href: Href; empty: string; cards: GameCard[]; kind: 'sports' | 'fantasy' }) {
   return (
     <Section title={title} href={href}>
       {cards.length === 0 ? (
@@ -263,17 +263,14 @@ export default function HomeScreen() {
             </Tap>
           </Section>
 
-          {SPORTS.map((s) => {
-            const cards = gameCards(s.key);
-            return (
-              <View key={s.key} style={{ gap: 24 }}>
-                {cards.length > 0 && <GameRow title={s.label} href={`${base}/${s.key}` as Href} cards={cards} kind="sports" />}
-                {s.key === 'americanfootball_nfl' && (
-                  <GameRow title="Fantasy Football" href={`${base}/fantasy` as Href} empty="No fantasy matchups. Link your Yahoo team." cards={fantasyCards} kind="fantasy" />
-                )}
-              </View>
-            );
-          })}
+          {SPORTS.map((s) => (
+            <View key={s.key} style={{ gap: 24 }}>
+              <GameRow title={s.label} href={`${base}/${s.key}` as Href} empty={`No ${s.label} games with lines this week.`} cards={gameCards(s.key)} kind="sports" />
+              {s.key === 'americanfootball_nfl' && (
+                <GameRow title="Fantasy Football" href={`${base}/fantasy` as Href} empty="No fantasy matchups. Link your Yahoo team." cards={fantasyCards} kind="fantasy" />
+              )}
+            </View>
+          ))}
 
           {results.length > 0 && (
             <Section title="Recent results">
