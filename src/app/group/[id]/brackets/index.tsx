@@ -46,7 +46,7 @@ export default function BracketsScreen() {
         data={rows ?? []}
         keyExtractor={(a) => a.id}
         contentContainerStyle={{ gap: 10 }}
-        ListEmptyComponent={rows ? <Text style={ui.muted}>No brackets yet. Start one: pizza places, a pool tournament, anything with 4, 8 or 16 entrants.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
+        ListEmptyComponent={rows ? <Text style={ui.muted}>No brackets yet. Best pizza? Pool night? Start one.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
         renderItem={({ item: a }) => (
           <Card kind="bracket" href={a.deepLink as Href}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>

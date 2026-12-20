@@ -19,3 +19,17 @@ export function parseTime(text: string): { h: number; m: number } | null {
   }
   return h < 24 && m < 60 ? { h, m } : null;
 }
+
+// A typed date like "12/31" or "12/31/2027". Without a year, the next such date from today.
+export function parseDate(text: string): Date | null {
+  const t = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(text.trim());
+  if (!t) return null;
+  const month = Number(t[1]) - 1;
+  const dayOfMonth = Number(t[2]);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  let year = t[3] ? Number(t[3].length === 2 ? `20${t[3]}` : t[3]) : today.getFullYear();
+  let d = new Date(year, month, dayOfMonth);
+  if (!t[3] && d < today) d = new Date(++year, month, dayOfMonth);
+  return d.getMonth() === month && d.getDate() === dayOfMonth ? d : null;
+}

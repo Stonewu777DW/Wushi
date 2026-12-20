@@ -125,7 +125,7 @@ export default function EventScreen() {
         </Text>
       </View>
 
-      {open && e.kind === 'poker' && <Text style={ui.muted}>Enter final chip counts. The pot is split in proportion to chips.</Text>}
+      {open && e.kind === 'poker' && <Text style={ui.muted}>Enter chip counts. Pot splits by chips.</Text>}
       {open && e.kind !== 'poker' && n > 0 && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {shareAmounts.map((amount, i) => (
@@ -163,7 +163,7 @@ export default function EventScreen() {
 
       <Text style={{ fontWeight: '700' }}>Players ({n})</Text>
       {n === 0 && <Text style={ui.muted}>Nobody has bought in yet.</Text>}
-      {pickable && n > 0 && <Text style={ui.muted}>When it’s over, tap every player in finishing order.</Text>}
+      {pickable && n > 0 && <Text style={ui.muted}>Tap players in finishing order.</Text>}
       {lines.map((l) => {
         const canEditChips = open && e.kind === 'poker' && (l.userId === me || isHost);
         return (

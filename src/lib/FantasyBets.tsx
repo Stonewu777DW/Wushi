@@ -126,8 +126,8 @@ export function FantasyBets({ groupId: id }: { groupId: string }) {
       {matchups.length === 0 && (
         <Text style={ui.muted}>
           {owners.size === 0
-            ? 'Nobody in this group has linked a Yahoo Fantasy team yet. Link yours from your profile.'
-            : 'No matchups yet. Tap Refresh to pull this week from Yahoo.'}
+            ? 'No Yahoo teams linked yet. Link yours in Profile.'
+            : 'No matchups yet. Tap Refresh.'}
         </Text>
       )}
       {matchups.map((m) => {
@@ -157,7 +157,7 @@ export function FantasyBets({ groupId: id }: { groupId: string }) {
                 )}
               </View>
             ))}
-            {open && mine && <Text style={ui.muted}>You can't bet on a matchup your own team is in.</Text>}
+            {open && mine && <Text style={ui.muted}>Can't bet on your own matchup.</Text>}
             {pick?.matchup.id === m.id && (
               <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderColor: colors.accent }}>
                 <Text style={{ fontWeight: '700' }}>{label(pick.market, pick.team === pick.matchup.team1_key ? pick.matchup.team1_name : pick.matchup.team2_name, pick.point)} (-110)</Text>

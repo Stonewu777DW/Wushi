@@ -1,21 +1,21 @@
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { Link, router, type Href } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../lib/Text';
 import { useActiveGroup } from '../lib/activeGroup';
 import { KindIcon, Tap } from '../lib/Card';
 import { colors, ui } from '../lib/ui';
 
-type IconName = keyof typeof Ionicons.glyphMap;
+type IconName = keyof typeof Icon.glyphMap;
 type Option = { label: string; hint: string; kind: 'friendly' | 'event' | 'bracket'; icon: IconName; path: string };
 
 // Custom activities are general events (kind 'other'), so they share the event screen.
 const OPTIONS: Option[] = [
-  { label: 'Friendly wager', hint: 'Make a line for the group to bet on', kind: 'friendly', icon: 'people', path: 'friendly/new' },
-  { label: 'Golf event', hint: 'Buy-in round, ranked by net score', kind: 'event', icon: 'golf', path: 'events/new?kind=golf' },
-  { label: 'Poker night', hint: 'Buy-in game, pot split by chip count', kind: 'event', icon: 'layers', path: 'events/new?kind=poker' },
-  { label: 'Custom activity', hint: 'Anything else with a buy-in; you rank the players', kind: 'event', icon: 'flag', path: 'events/new?kind=other' },
-  { label: 'Bracket challenge', hint: '4, 8 or 16 entrants; pick every winner, top score takes the pot', kind: 'bracket', icon: 'git-network', path: 'brackets/new' },
+  { label: 'Friendly wager', hint: 'Call it, friends bet', kind: 'friendly', icon: 'handshake', path: 'friendly/new' },
+  { label: 'Golf event', hint: 'Play a round for coins', kind: 'event', icon: 'golf', path: 'events/new?kind=golf' },
+  { label: 'Poker night', hint: 'Chips decide the pot', kind: 'event', icon: 'cards-playing', path: 'events/new?kind=poker' },
+  { label: 'Custom activity', hint: 'Anything else, you pick the winner', kind: 'event', icon: 'flag-variant', path: 'events/new?kind=other' },
+  { label: 'Bracket challenge', hint: 'Pick winners, best bracket wins', kind: 'bracket', icon: 'tournament', path: 'brackets/new' },
 ];
 
 // The center + sheet. Each option replaces this sheet with the create screen for the active group,
@@ -48,7 +48,7 @@ export default function CreateSheet() {
             <Text style={{ fontWeight: '800', fontSize: 17 }}>{o.label}</Text>
             <Text style={ui.muted}>{o.hint}</Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          <Icon name="chevron-right" size={18} color={colors.muted} />
         </Tap>
       ))}
     </ScrollView>
