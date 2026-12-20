@@ -238,7 +238,8 @@ const CHIPS = [10, 25, 50, 100];
 const MAX_LEGS = 6;
 
 const decimal = (price: number) => (price > 0 ? 1 + price / 100 : 1 + 100 / -price);
-const american = (d: number) => (d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)));
+// 2.6486 -> "x2.65"
+const multiplier = (d: number) => `x${d.toFixed(2)}`;
 
 // Bottom sheet over the screen. One leg places a single bet; two or more place a parlay at the combined odds.
 function BetSlip({ picks, groupId, onRemove, onClose, onPlaced }: {
@@ -284,7 +285,7 @@ function BetSlip({ picks, groupId, onRemove, onClose, onPlaced }: {
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
         {parlay ? (
           <Text style={{ flex: 1, fontWeight: '800', fontSize: 16 }}>
-            Parlay · {picks.length} legs <Text style={{ color: colors.accent, fontWeight: '800' }}>{signed(american(odds))}</Text>
+            Parlay · {picks.length} legs <Text style={{ color: colors.accent, fontWeight: '800' }}>{multiplier(odds)}</Text>
           </Text>
         ) : (
           <View style={{ flex: 1 }}>
@@ -304,7 +305,7 @@ function BetSlip({ picks, groupId, onRemove, onClose, onPlaced }: {
           {picks.map((p) => (
             <View key={p.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ flex: 1 }}>
-                <Text numberOfLines={1} style={{ fontWeight: '700' }}>{p.label} <Text style={{ color: colors.muted, fontWeight: '600' }}>{signed(p.price)}</Text></Text>
+                <Text numberOfLines={1} style={{ fontWeight: '700' }}>{p.label} <Text style={{ color: colors.muted, fontWeight: '600' }}>{multiplier(decimal(p.price))}</Text></Text>
                 <Text numberOfLines={1} style={[ui.muted, { fontSize: 12 }]}>{p.game}</Text>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${p.label}`} onPress={() => onRemove(p.key)} hitSlop={8}>
