@@ -5,9 +5,8 @@
 //                         probably finished. Costs no Odds API credits. Then settles bets.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
-// Must match SPORTS in src/lib/sports.ts. Listed in priority order; at most MAX_LEAGUES in-season leagues are
-// pulled per run (3 credits each). Each league has a fixed pull schedule (UTC), so credits are predictable.
-const MAX_LEAGUES = 5;
+// Must match SPORTS in src/lib/sports.ts. Every in-season league is pulled (3 credits each) on its own fixed
+// schedule (UTC), so credits are predictable. The credit guard below is the only limit.
 const SPORTS = ['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba', 'basketball_ncaab', 'baseball_mlb', 'icehockey_nhl'];
 const EVERY_OTHER_DAY = (d: Date) => Math.floor(d.getTime() / 86_400_000) % 2 === 0;
 const SCHEDULE: Record<string, (d: Date) => boolean> = {
@@ -264,7 +263,7 @@ Deno.serve(async (req) => {
     const now = new Date();
     const active = new Set((await fetchJson<{ key: string; active: boolean }[]>('')).filter((s) => s.active).map((s) => s.key));
     out.synced = [];
-    for (const sport of SPORTS.filter((s) => active.has(s) && SCHEDULE[s](now)).slice(0, MAX_LEAGUES)) {
+    for (const sport of SPORTS.filter((s) => active.has(s) && SCHEDULE[s](now))) {
       if (!canSpend(ROUTINE_FLOOR)) { out.skipped = `credits at ${remaining}, routine pulls stopped`; break; }
       (out.synced as unknown[]).push(await syncSport(db, sport));
     }
