@@ -80,7 +80,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline') }} />
       <Tabs.Screen name="my-bets" options={{ title: 'My Bets', tabBarIcon: icon('receipt-text-outline') }} />
-      <Tabs.Screen name="plus" options={{ title: 'Create', tabBarButton: () => <CreateButton /> }} />
+      <Tabs.Screen name="add" options={{ title: 'Create', tabBarButton: () => <CreateButton /> }} />
       <Tabs.Screen name="leaderboard" options={{ title: 'Leaderboard', tabBarIcon: icon('trophy-outline') }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('account-circle-outline') }} />
     </Tabs>
