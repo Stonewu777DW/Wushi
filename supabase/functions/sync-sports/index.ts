@@ -27,11 +27,15 @@ const canSpend = (floor: number) => remaining === null || remaining > floor;
 // Player props (extra credits: 1 per market returned, per game). Only for these games, pulled once, within 24h of kickoff.
 //   NFL: night games (kickoff 7pm ET or later, i.e. TNF, SNF, MNF) automatically, plus PROP_PICKS.
 //   CFB: playoff games, found from ESPN's game label (see isPlayoff).
-//   PROP_PICKS: hand-kept list, one game a week (Game of the Week) plus holiday games. The game is found by its
-//   ET date and exact home team name as The Odds API writes it, e.g. { date: '2026-12-25', home: 'Kansas City Chiefs' }.
+//   PROP_PICKS: hand-kept list, one Game of the Week per week plus holiday games. A game matches when both team
+//   names (as The Odds API writes them, either order) appear in it; the date comes from the synced games.
 const PROP_MARKETS = ['player_pass_yds', 'player_pass_tds', 'player_rush_yds', 'player_reception_yds', 'player_field_goals', 'player_pass_interceptions', 'player_anytime_td'];
 const PROP_HOURS = 24;
-const PROP_PICKS: { date: string; home: string }[] = [];
+const PROP_PICKS: [string, string][] = [
+  ['Kansas City Chiefs', 'San Francisco 49ers'], // week 16
+  ['Detroit Lions', 'Chicago Bears'], // week 17
+  // week 18: add once the flexed schedule is known; add Christmas games too
+];
 const BOOKMAKER = 'draftkings'; // preferred book; falls back to the first US book listed
 const API = 'https://api.the-odds-api.com/v4/sports';
 const ESPN: Record<string, string> = {
@@ -165,7 +169,6 @@ async function scoresFromOdds(db: SupabaseClient, games: Finished[]) {
 
 // ---- Player props ----
 
-const etDate = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 // ESPN labels playoff games in the scoreboard's competitions[0].notes[].headline, e.g. "College Football Playoff First Round Game".
 // (Field name from memory of ESPN's JSON; confirm on the first real CFP game: the response lists `props` per game.)
 const isPlayoff = (e: any) => (e.competitions[0].notes ?? []).some((n: any) => /playoff|\bCFP\b|national championship/i.test(n.headline ?? ''));
@@ -176,7 +179,7 @@ async function playoffGameIds(games: Finished[]) {
   return new Set(games.filter((g) => events.some((e) => sameTeams(e, g) && isPlayoff(e))).map((g) => g.id));
 }
 
-const isPick = (g: Finished) => PROP_PICKS.some((p) => p.home === g.home_team && p.date === etDate(g.commence_time));
+const isPick = (g: Finished) => PROP_PICKS.some(([a, b]) => [a, b].sort().join() === [g.home_team, g.away_team].sort().join());
 const isPropGame = (g: Finished, playoff: Set<string>) =>
   isPick(g) || playoff.has(g.id) || (g.sport === 'americanfootball_nfl' && new Date(g.commence_time).getUTCHours() < 5);
 
