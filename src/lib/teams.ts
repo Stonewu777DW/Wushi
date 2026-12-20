@@ -50,3 +50,21 @@ const TWO_WORD = /(Red Sox|White Sox|Blue Jays|Trail Blazers|Maple Leafs|Golden 
 
 // "Kansas City Chiefs" -> "Chiefs": the part people say out loud.
 export const nickname = (name: string) => (TEAMS.has(name) ? TWO_WORD.exec(name)?.[1] ?? name.split(' ').slice(-1)[0] : name);
+
+// ESPN logo leagues for our Odds API sport keys. CFB has no code-based logo URL, so it keeps the colour disc.
+const ESPN_LEAGUE: Record<string, string> = { americanfootball_nfl: 'nfl', basketball_nba: 'nba', baseball_mlb: 'mlb', icehockey_nhl: 'nhl' };
+// Where ESPN's logo code differs from ours (lowercased).
+const ESPN_CODE: Record<string, Record<string, string>> = {
+  nba: { gsw: 'gs', nop: 'no', nyk: 'ny', sas: 'sa', uta: 'utah', was: 'wsh' },
+  mlb: { cws: 'chw' },
+  nhl: { uta: 'utah' },
+};
+
+// Team logo from ESPN's CDN, or null when we have no mapping (unknown team, CFB).
+export function logoUrl(name: string, sport: string): string | null {
+  const league = ESPN_LEAGUE[sport];
+  const known = TEAMS.get(name);
+  if (!league || !known) return null;
+  const code = known.code.toLowerCase();
+  return `https://a.espncdn.com/i/teamlogos/${league}/500/${ESPN_CODE[league]?.[code] ?? code}.png`;
+}
