@@ -16,11 +16,12 @@ import { fetchActivities, type Activity } from '../../lib/activity';
 import { ActionCard, BracketCard, EventCard, FriendlyCard, LiveCard, ResultCard, recentResults, useNow, type Names } from '../../lib/ActivityCards';
 import { fetchStandings } from '../../lib/leaderboard';
 import { SPORTS } from '../../lib/sports';
+import { Pager, type Page } from '../../lib/Pager';
 import type { FantasyMatchup, Game, Standing } from '../../lib/types';
 import { colors, kinds, ui } from '../../lib/ui';
 import { WuCoin } from '../../lib/WuCoin';
 
-type HomeGame = Pick<Game, 'id' | 'home_team' | 'away_team' | 'commence_time'> & { sport: string };
+type HomeGame = Pick<Game, 'id' | 'sport' | 'home_team' | 'away_team' | 'commence_time' | 'game_lines'>;
 type HomeMatchup = Pick<FantasyMatchup, 'id' | 'starts_at' | 'team1_name' | 'team2_name'>;
 
 type HomeData = {
@@ -56,7 +57,7 @@ async function fetchHome(groupId: string, me: string): Promise<HomeData> {
     fetchActivities(groupId, me),
     supabase
       .from('games')
-      .select('id, sport, home_team, away_team, commence_time')
+      .select('id, sport, home_team, away_team, commence_time, game_lines(market, outcome, point, price)')
       .gt('commence_time', now.toISOString())
       .lt('commence_time', weekOut.toISOString())
       .order('commence_time')
@@ -71,30 +72,31 @@ async function fetchHome(groupId: string, me: string): Promise<HomeData> {
 const gameTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
-type GameCard = { id: string; top: string; bottom: string; at: string };
+type GameCard = { id: string; top: string; bottom: string; at: string; prices?: [number?, number?] };
 
-// Horizontal row of matchups: team badge + name per line, kickoff underneath.
-function GameRow({ title, href, empty, cards, kind }: { title: string; href: Href; empty: string; cards: GameCard[]; kind: 'sports' | 'fantasy' }) {
+const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+
+// One league's tab on Home: the next games, each team with its moneyline, then a link to every line.
+function GamesPage({ cards, href, more, kind }: { cards: GameCard[]; href: Href; more: string; kind: 'sports' | 'fantasy' }) {
   return (
-    <Section title={title} href={href}>
-      {cards.length === 0 ? (
-        <Text style={ui.muted}>{empty}</Text>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-          {cards.map((c) => (
-            <Card key={c.id} href={href} style={{ width: 172, gap: 10 }}>
-              {[c.top, c.bottom].map((name, i) => (
-                <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <TeamBadge name={name} size={28} />
-                  <Text numberOfLines={1} style={{ fontWeight: '700', flex: 1 }}>{kind === 'sports' ? nickname(name) : name}</Text>
-                </View>
-              ))}
-              <Text style={[ui.muted, { fontSize: 13 }]}>{gameTime(c.at)}</Text>
-            </Card>
+    <View style={{ gap: 10 }}>
+      {cards.map((c) => (
+        <Card key={c.id} href={href} style={{ gap: 10 }}>
+          <Text style={[ui.muted, { fontSize: 13 }]}>{gameTime(c.at)}</Text>
+          {[c.top, c.bottom].map((name, i) => (
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TeamBadge name={name} size={28} />
+              <Text numberOfLines={1} style={{ fontWeight: '700', flex: 1 }}>{kind === 'sports' ? nickname(name) : name}</Text>
+              {c.prices?.[i] !== undefined && <Text style={[ui.number, { fontSize: 15 }]}>{signed(c.prices[i]!)}</Text>}
+            </View>
           ))}
-        </ScrollView>
-      )}
-    </Section>
+        </Card>
+      ))}
+      <Tap href={href} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
+        <Text style={ui.link}>{more}</Text>
+        <Ionicons name="chevron-forward" size={15} color={colors.accent} />
+      </Tap>
+    </View>
   );
 }
 
@@ -209,12 +211,71 @@ export default function HomeScreen() {
   const live = data?.activities.filter((a) => a.type === 'event' && a.status === 'live') ?? [];
   const featured = data?.activities.filter((a) => a.featured && a.status === 'upcoming') ?? [];
   const results = data ? recentResults(data.activities, 5) : [];
-  const gameCards = (sport: string) =>
+  const gameCards = (sport: string): GameCard[] =>
     (data?.games ?? [])
       .filter((g) => g.sport === sport)
-      .slice(0, 10)
-      .map((g) => ({ id: g.id, top: g.away_team, bottom: g.home_team, at: g.commence_time }));
-  const fantasyCards = (data?.matchups ?? []).map((m) => ({ id: m.id, top: m.team1_name, bottom: m.team2_name, at: m.starts_at }));
+      .slice(0, 6)
+      .map((g) => {
+        const ml = (side: string) => g.game_lines.find((l) => l.market === 'h2h' && l.outcome === side)?.price;
+        return { id: g.id, top: g.away_team, bottom: g.home_team, at: g.commence_time, prices: [ml('away'), ml('home')] };
+      });
+  const fantasyCards = (data?.matchups ?? []).slice(0, 6).map((m) => ({ id: m.id, top: m.team1_name, bottom: m.team2_name, at: m.starts_at }));
+
+  // Featured first, then one tab per league with games this week, then fantasy once someone has linked a team.
+  const pages: Page[] = data ? [
+    {
+      key: 'featured',
+      label: 'Featured',
+      render: () => (
+        <View style={{ gap: 24 }}>
+          <View style={{ gap: 10 }}>
+            {featured.length === 0 && (
+              <Card href={`${base}/friendly/new` as Href}>
+                <Text style={ui.muted}>Nothing on yet. Make a line, or tap + to host an event.</Text>
+              </Card>
+            )}
+            {featured.slice(0, 8).map((a) =>
+              a.type === 'event' ? <EventCard key={a.id} a={a} names={names} now={now} onDone={onDone} />
+              : a.type === 'bracket' ? <BracketCard key={a.id} a={a} names={names} now={now} />
+              : <FriendlyCard key={a.id} a={a} now={now} />,
+            )}
+            <View style={{ flexDirection: 'row', gap: 18 }}>
+              <Tap href={`${base}/events` as Href} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="calendar" size={15} color={kinds.event.color} />
+                <Text style={ui.link}>All events</Text>
+              </Tap>
+              <Tap href={`${base}/brackets` as Href} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="git-network" size={15} color={kinds.bracket.color} />
+                <Text style={ui.link}>All brackets</Text>
+              </Tap>
+            </View>
+          </View>
+
+          {results.length > 0 && (
+            <Section title="Recent results">
+              {results.map((a) => <ResultCard key={a.id} a={a} names={names} />)}
+            </Section>
+          )}
+
+          <Section title="Leaderboard this month" href="/leaderboard">
+            <Card href="/leaderboard" style={{ paddingTop: 18 }}>
+              <Podium top={data.standings.slice(0, 3)} signed compact />
+            </Card>
+          </Section>
+        </View>
+      ),
+    },
+    ...SPORTS.map((s) => ({ ...s, cards: gameCards(s.key) }))
+      .filter((s) => s.cards.length > 0)
+      .map((s) => ({
+        key: s.key,
+        label: s.label,
+        render: () => <GamesPage cards={s.cards} href={`${base}/${s.key}` as Href} more={`All ${s.label} lines`} kind="sports" />,
+      })),
+    ...(fantasyCards.length > 0
+      ? [{ key: 'fantasy', label: 'Fantasy', render: () => <GamesPage cards={fantasyCards} href={`${base}/fantasy` as Href} more="All fantasy matchups" kind="fantasy" /> }]
+      : []),
+  ] : [];
 
   return (
     <ScrollView
@@ -246,43 +307,7 @@ export default function HomeScreen() {
             </Section>
           )}
 
-          <Section title="Group activity" href={`${base}/events` as Href}>
-            {featured.length === 0 && (
-              <Card href={`${base}/friendly/new` as Href}>
-                <Text style={ui.muted}>Nothing on yet. Make a line, or tap + to host an event.</Text>
-              </Card>
-            )}
-            {featured.slice(0, 8).map((a) =>
-              a.type === 'event' ? <EventCard key={a.id} a={a} names={names} now={now} onDone={onDone} />
-              : a.type === 'bracket' ? <BracketCard key={a.id} a={a} names={names} now={now} />
-              : <FriendlyCard key={a.id} a={a} now={now} />,
-            )}
-            <Tap href={`${base}/brackets` as Href} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="git-network" size={15} color={kinds.bracket.color} />
-              <Text style={ui.link}>All brackets</Text>
-            </Tap>
-          </Section>
-
-          {SPORTS.map((s) => (
-            <View key={s.key} style={{ gap: 24 }}>
-              <GameRow title={s.label} href={`${base}/${s.key}` as Href} empty={`No ${s.label} games with lines this week.`} cards={gameCards(s.key)} kind="sports" />
-              {s.key === 'americanfootball_nfl' && (
-                <GameRow title="Fantasy Football" href={`${base}/fantasy` as Href} empty="No fantasy matchups. Link your Yahoo team." cards={fantasyCards} kind="fantasy" />
-              )}
-            </View>
-          ))}
-
-          {results.length > 0 && (
-            <Section title="Recent results">
-              {results.map((a) => <ResultCard key={a.id} a={a} names={names} />)}
-            </Section>
-          )}
-
-          <Section title="Leaderboard this month" href="/leaderboard">
-            <Card href="/leaderboard" style={{ paddingTop: 18 }}>
-              <Podium top={data.standings.slice(0, 3)} signed compact />
-            </Card>
-          </Section>
+          <Pager pages={pages} initial="featured" />
         </>
       )}
     </ScrollView>

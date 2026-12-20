@@ -148,7 +148,7 @@ export function fromFriendlyBet(b: FriendlyRow, me: string, now = new Date()): A
   };
 }
 
-export type SportsBetRow = SportsBet & { group_id: string; games: { home_team: string; away_team: string; commence_time: string; completed: boolean } };
+export type SportsBetRow = SportsBet & { group_id: string; games: { sport: string; home_team: string; away_team: string; commence_time: string; completed: boolean } };
 
 export function fromSportsBet(b: SportsBetRow, now = new Date()): Activity {
   const g = b.games;
@@ -181,7 +181,7 @@ export function fromSportsBet(b: SportsBetRow, now = new Date()): Activity {
     requiresAction: false,
     actionLabel: null,
     featured: false,
-    deepLink: `/group/${b.group_id}`,
+    deepLink: `/group/${b.group_id}/${g.sport}`,
   };
 }
 
@@ -268,7 +268,7 @@ async function rows<T>(q: PromiseLike<{ data: unknown; error: { message: string 
 export async function fetchActivities(groupId: string, me: string): Promise<Activity[]> {
   const [friendly, sports, fantasy, events, brackets] = await Promise.all([
     rows<FriendlyRow>(supabase.from('friendly_bets').select('*, friendly_wagers(user_id, side, amount, payout)').eq('group_id', groupId)),
-    rows<SportsBetRow>(supabase.from('sports_bets').select('*, games(home_team, away_team, commence_time, completed)').eq('group_id', groupId).eq('user_id', me)),
+    rows<SportsBetRow>(supabase.from('sports_bets').select('*, games(sport, home_team, away_team, commence_time, completed)').eq('group_id', groupId).eq('user_id', me)),
     rows<FantasyBetRow>(
       supabase.from('fantasy_bets').select('*, fantasy_matchups(week, starts_at, completed, team1_key, team1_name, team2_name)').eq('group_id', groupId).eq('user_id', me),
     ),
