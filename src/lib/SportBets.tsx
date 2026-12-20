@@ -30,7 +30,7 @@ export function SportBets({ groupId, sport, label }: { groupId: string; sport: s
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 16 + slip.bottomPad }}>
         {error && <Text style={ui.error}>{error}</Text>}
         {data && data.games.length === 0 && <Text style={ui.muted}>No {label} games with lines in the next 7 days.</Text>}
-        {data && <GameList games={data.games} staked={data.staked} picked={slip.picked} onPick={slip.setPick} />}
+        {data && <GameList games={data.games} staked={data.staked} picked={slip.picked} onPick={slip.toggle} />}
       </ScrollView>
       {slip.overlay}
     </View>

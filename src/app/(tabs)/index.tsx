@@ -250,7 +250,7 @@ export default function HomeScreen() {
       .map((s) => ({
         key: s.key,
         label: s.label,
-        render: () => <GameList games={s.games} staked={data.bettable.staked} picked={slip.picked} onPick={slip.setPick} />,
+        render: () => <GameList games={s.games} staked={data.bettable.staked} picked={slip.picked} onPick={slip.toggle} />,
       })),
     ...(fantasyCards.length > 0
       ? [{ key: 'fantasy', label: 'Fantasy', render: () => <MatchupsPage cards={fantasyCards} href={`${base}/fantasy` as Href} /> }]

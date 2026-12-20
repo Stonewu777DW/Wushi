@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useActiveGroup } from './activeGroup';
 import { SubmitButton } from './SubmitButton';
@@ -13,10 +13,15 @@ import { WuCoin } from './WuCoin';
 
 export type CardGame = Pick<Game, 'id' | 'sport' | 'home_team' | 'away_team' | 'commence_time' | 'game_lines'> & { game_props: GameProp[] };
 
-// What the bet slip places: a label for the slip and the RPC call minus group and stake.
-export type BetPick =
-  | { key: string; label: string; game: string; price: number; rpc: 'place_sports_bet'; args: { p_game: string; p_market: string; p_outcome: string } }
-  | { key: string; label: string; game: string; price: number; rpc: 'place_prop_bet'; args: { p_prop: string } };
+// One leg in the bet slip. leg is what place_parlay takes; a single bet maps it to place_sports_bet or place_prop_bet.
+export type BetPick = {
+  key: string;
+  gameId: string;
+  label: string;
+  game: string; // "Rams @ Seahawks"
+  price: number;
+  leg: { game: string; market: string; outcome: string } | { prop: string };
+};
 
 export type Bettable = { games: CardGame[]; staked: Map<string, number> };
 
@@ -64,11 +69,13 @@ const PROP_ORDER = Object.keys(PROP_NAMES) as PropMarket[];
 const COL = 64; // game line button width
 const PROP_COL = 84; // prop button width
 
-function OddsButton({ top, price, selected, onPress, width }: { top: string; price?: number; selected: boolean; onPress: () => void; width: number }) {
+// blocked: another leg of this game is already in the slip (a parlay takes one leg per game).
+function OddsButton({ top, price, selected, blocked, onPress, width }: { top: string; price?: number; selected: boolean; blocked: boolean; onPress: () => void; width: number }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled: blocked }}
+      disabled={blocked}
       onPress={onPress}
       style={({ pressed }) => ({
         width,
@@ -79,7 +86,7 @@ function OddsButton({ top, price, selected, onPress, width }: { top: string; pri
         backgroundColor: selected ? colors.accent : colors.raised,
         alignItems: 'center',
         justifyContent: 'center',
-        opacity: pressed ? 0.8 : 1,
+        opacity: blocked ? 0.3 : pressed ? 0.8 : 1,
       })}
     >
       <Text style={[ui.number, { fontSize: 13, color: selected ? colors.onAccent : colors.text }]}>{top}</Text>
@@ -110,9 +117,10 @@ export function GameCard({ game: g, open, onToggle, staked, picked, onPick }: {
   open: boolean;
   onToggle: () => void;
   staked?: number;
-  picked?: string;
+  picked: Set<string>;
   onPick: (p: BetPick) => void;
 }) {
+  const blocked = [...picked].some((k) => k.startsWith(`${g.id}:`));
   const title = `${nickname(g.away_team)} @ ${nickname(g.home_team)}`;
   const line = (market: GameLine['market'], outcome: GameLine['outcome']) => g.game_lines.find((l) => l.market === market && l.outcome === outcome);
 
@@ -128,15 +136,16 @@ export function GameCard({ game: g, open, onToggle, staked, picked, onPick }: {
         width={COL}
         top={top}
         price={market === 'h2h' ? undefined : l.price}
-        selected={picked === key}
-        onPress={() => onPick({ key, label, game: title, price: l.price, rpc: 'place_sports_bet', args: { p_game: g.id, p_market: market, p_outcome: outcome } })}
+        blocked={blocked && !picked.has(key)}
+        selected={picked.has(key)}
+        onPress={() => onPick({ key, gameId: g.id, label, game: title, price: l.price, leg: { game: g.id, market, outcome } })}
       />
     );
   }
 
   function propButton(p: GameProp | undefined, market: PropMarket, slot: string) {
     if (!p) return <Empty key={slot} width={PROP_COL} />;
-    const key = p.id;
+    const key = `${g.id}:prop:${p.id}`;
     const top = p.outcome === 'yes' ? 'Yes' : `${p.outcome === 'over' ? 'O' : 'U'} ${p.point}`;
     const label = p.outcome === 'yes' ? `${p.player} anytime TD` : `${p.player} ${p.outcome === 'over' ? 'Over' : 'Under'} ${p.point} ${PROP_NAMES[market].toLowerCase()}`;
     return (
@@ -145,8 +154,9 @@ export function GameCard({ game: g, open, onToggle, staked, picked, onPick }: {
         width={PROP_COL}
         top={top}
         price={p.price}
-        selected={picked === key}
-        onPress={() => onPick({ key, label, game: title, price: p.price, rpc: 'place_prop_bet', args: { p_prop: p.id } })}
+        blocked={blocked && !picked.has(key)}
+        selected={picked.has(key)}
+        onPress={() => onPick({ key, gameId: g.id, label, game: title, price: p.price, leg: { prop: p.id } })}
       />
     );
   }
@@ -213,7 +223,7 @@ export function GameCard({ game: g, open, onToggle, staked, picked, onPick }: {
 }
 
 // A list of game cards with one open at a time.
-export function GameList({ games, staked, picked, onPick }: { games: CardGame[]; staked: Map<string, number>; picked?: string; onPick: (p: BetPick) => void }) {
+export function GameList({ games, staked, picked, onPick }: { games: CardGame[]; staked: Map<string, number>; picked: Set<string>; onPick: (p: BetPick) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <View style={{ gap: 10 }}>
@@ -225,20 +235,39 @@ export function GameList({ games, staked, picked, onPick }: { games: CardGame[];
 }
 
 const CHIPS = [10, 25, 50, 100];
+const MAX_LEGS = 6;
 
-// Bottom sheet over the screen: stake chips or a typed stake, what it wins, and Place.
-function BetSlip({ pick, groupId, onClose, onPlaced }: { pick: BetPick; groupId: string; onClose: () => void; onPlaced: (msg: string) => void }) {
+const decimal = (price: number) => (price > 0 ? 1 + price / 100 : 1 + 100 / -price);
+const american = (d: number) => (d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)));
+
+// Bottom sheet over the screen. One leg places a single bet; two or more place a parlay at the combined odds.
+function BetSlip({ picks, groupId, onRemove, onClose, onPlaced }: {
+  picks: BetPick[];
+  groupId: string;
+  onRemove: (key: string) => void;
+  onClose: () => void;
+  onPlaced: (msg: string) => void;
+}) {
   const { balance } = useActiveGroup();
   const [stake, setStake] = useState('25');
   const [error, setError] = useState<string | null>(null);
   const amount = Number(stake);
   const valid = Number.isInteger(amount) && amount > 0 && amount <= balance;
+  const parlay = picks.length > 1;
+  const odds = picks.reduce((d, p) => d * decimal(p.price), 1);
+  // Matches the settle functions: floor of the payout, stake included.
+  const win = valid ? Math.floor(amount * odds + 1e-9) - amount : 0;
+  const one = picks[0];
 
   async function place() {
     setError(null);
-    const { error } = await supabase.rpc(pick.rpc, { p_group: groupId, ...pick.args, p_stake: amount });
+    const { error } = parlay
+      ? await supabase.rpc('place_parlay', { p_group: groupId, p_legs: picks.map((p) => p.leg), p_stake: amount })
+      : 'prop' in one.leg
+        ? await supabase.rpc('place_prop_bet', { p_group: groupId, p_prop: one.leg.prop, p_stake: amount })
+        : await supabase.rpc('place_sports_bet', { p_group: groupId, p_game: one.leg.game, p_market: one.leg.market, p_outcome: one.leg.outcome, p_stake: amount });
     if (error) return setError(error.message);
-    onPlaced(`Bet placed: ${pick.label} for ${amount}`);
+    onPlaced(parlay ? `Parlay placed: ${picks.length} legs for ${amount}` : `Bet placed: ${one.label} for ${amount}`);
   }
 
   const chip = (value: number, label: string) => {
@@ -253,16 +282,38 @@ function BetSlip({ pick, groupId, onClose, onPlaced }: { pick: BetPick; groupId:
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.accent, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12, boxShadow: '0 -12px 40px rgba(0,0,0,0.6)' }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={[ui.muted, { fontSize: 12 }]}>{pick.game}</Text>
-          <Text style={{ fontWeight: '800', fontSize: 16 }}>
-            {pick.label} <Text style={{ color: colors.accent, fontWeight: '800' }}>{signed(pick.price)}</Text>
+        {parlay ? (
+          <Text style={{ flex: 1, fontWeight: '800', fontSize: 16 }}>
+            Parlay · {picks.length} legs <Text style={{ color: colors.accent, fontWeight: '800' }}>{signed(american(odds))}</Text>
           </Text>
-        </View>
+        ) : (
+          <View style={{ flex: 1 }}>
+            <Text style={[ui.muted, { fontSize: 12 }]}>{one.game}</Text>
+            <Text style={{ fontWeight: '800', fontSize: 16 }}>
+              {one.label} <Text style={{ color: colors.accent, fontWeight: '800' }}>{signed(one.price)}</Text>
+            </Text>
+            <Text style={[ui.muted, { fontSize: 12 }]}>Tap a line on another game to make a parlay</Text>
+          </View>
+        )}
         <Pressable accessibilityRole="button" accessibilityLabel="Close bet slip" onPress={onClose} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="close" size={18} color={colors.text} />
         </Pressable>
       </View>
+      {parlay && (
+        <ScrollView style={{ maxHeight: 180 }} contentContainerStyle={{ gap: 8 }}>
+          {picks.map((p) => (
+            <View key={p.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={{ fontWeight: '700' }}>{p.label} <Text style={{ color: colors.muted, fontWeight: '600' }}>{signed(p.price)}</Text></Text>
+                <Text numberOfLines={1} style={[ui.muted, { fontSize: 12 }]}>{p.game}</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${p.label}`} onPress={() => onRemove(p.key)} hitSlop={8}>
+                <Ionicons name="remove-circle-outline" size={22} color={colors.muted} />
+              </Pressable>
+            </View>
+          ))}
+        </ScrollView>
+      )}
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {CHIPS.map((c) => chip(c, String(c)))}
         {chip(balance, 'Max')}
@@ -270,19 +321,19 @@ function BetSlip({ pick, groupId, onClose, onPlaced }: { pick: BetPick; groupId:
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <TextInput style={[ui.input, { flex: 1, minWidth: 0, paddingVertical: 8 }]} placeholderTextColor={placeholder} placeholder="Stake" keyboardType="number-pad" value={stake} onChangeText={setStake} />
         <Text numberOfLines={1} style={ui.muted}>To win</Text>
-        <WuCoin amount={valid ? toWin(amount, pick.price) : 0} size={18} />
+        <WuCoin amount={win} size={18} />
       </View>
       {error && <Text style={ui.error}>{error}</Text>}
-      <SubmitButton label="Place bet" disabled={!valid} onPress={place} />
+      <SubmitButton label={parlay ? 'Place parlay' : 'Place bet'} disabled={!valid} onPress={place} />
     </View>
   );
 }
 
-// The picked line, the slip and a short confirmation, for any screen that lists games.
+// The slip's legs and a short confirmation, for any screen that lists games.
 // Render overlay last inside a flex: 1 View that wraps the screen's ScrollView.
 export function useBetSlip(groupId: string | undefined, onPlaced: () => void) {
   const { reload } = useActiveGroup();
-  const [pick, setPick] = useState<BetPick | null>(null);
+  const [picks, setPicks] = useState<BetPick[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -290,16 +341,24 @@ export function useBetSlip(groupId: string | undefined, onPlaced: () => void) {
     return () => clearTimeout(t);
   }, [toast]);
 
+  // Tap a line to add it, tap it again to take it out.
+  function toggle(p: BetPick) {
+    if (picks.some((x) => x.key === p.key)) return setPicks(picks.filter((x) => x.key !== p.key));
+    if (picks.length >= MAX_LEGS) return setToast(`A parlay takes up to ${MAX_LEGS} legs`);
+    setToast(null);
+    setPicks([...picks, p]);
+  }
+
   const overlay = (
     <>
-      {pick && groupId && (
+      {picks.length > 0 && groupId && (
         <BetSlip
-          key={pick.key}
-          pick={pick}
+          picks={picks}
           groupId={groupId}
-          onClose={() => setPick(null)}
+          onRemove={(key) => setPicks(picks.filter((x) => x.key !== key))}
+          onClose={() => setPicks([])}
           onPlaced={(msg) => {
-            setPick(null);
+            setPicks([]);
             setToast(msg);
             void reload();
             onPlaced();
@@ -307,12 +366,13 @@ export function useBetSlip(groupId: string | undefined, onPlaced: () => void) {
         />
       )}
       {toast && (
-        <View accessibilityRole="alert" style={{ position: 'absolute', left: 16, right: 16, bottom: 24, backgroundColor: colors.accent, borderRadius: 14, padding: 14 }}>
+        <View accessibilityRole="alert" style={{ position: 'absolute', left: 16, right: 16, bottom: picks.length > 0 ? 330 : 24, backgroundColor: colors.accent, borderRadius: 14, padding: 14 }}>
           <Text style={{ color: colors.onAccent, fontWeight: '800', textAlign: 'center' }}>{toast}</Text>
         </View>
       )}
     </>
   );
   // Leave room under the list so the slip never covers the last card.
-  return { picked: pick?.key, setPick: (p: BetPick) => { setToast(null); setPick(p); }, overlay, bottomPad: pick ? 260 : 0 };
+  const bottomPad = picks.length === 0 ? 0 : picks.length === 1 ? 280 : 300 + Math.min(picks.length, 4) * 45;
+  return { picked: new Set(picks.map((p) => p.key)), toggle, overlay, bottomPad };
 }

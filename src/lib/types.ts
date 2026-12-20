@@ -59,6 +59,25 @@ export type PropBet = {
   created_at: string;
 };
 
+// A parlay (0014): legs on different games, each a game line or a player prop.
+export type ParlayLeg = {
+  game_id: string;
+  market: SportsMarket | PropMarket;
+  outcome: SportsOutcome | PropOutcome;
+  player: string | null;
+  point: number | null;
+  price: number;
+  status: 'open' | 'won' | 'lost' | 'push';
+};
+export type Parlay = {
+  id: string;
+  group_id: string;
+  stake: number;
+  status: 'open' | 'won' | 'lost' | 'push';
+  payout: number | null;
+  created_at: string;
+};
+
 export type SportsBet = {
   id: string;
   game_id: string;
