@@ -7,7 +7,7 @@ import { supabase } from '../../lib/supabase';
 import { Card, Section, Tap } from '../../lib/Card';
 import { Podium } from '../../lib/Podium';
 import { TeamBadge } from '../../lib/TeamBadge';
-import { nickname } from '../../lib/teams';
+import { fetchBettable, GameList, useBetSlip, type Bettable } from '../../lib/GameCard';
 import { useActiveGroup } from '../../lib/activeGroup';
 import { useSession } from '../../lib/session';
 import { GroupForms } from '../../lib/GroupForms';
@@ -17,16 +17,15 @@ import { ActionCard, BracketCard, EventCard, FriendlyCard, LiveCard, ResultCard,
 import { fetchStandings } from '../../lib/leaderboard';
 import { SPORTS } from '../../lib/sports';
 import { Pager, type Page } from '../../lib/Pager';
-import type { FantasyMatchup, Game, Standing } from '../../lib/types';
+import type { FantasyMatchup, Standing } from '../../lib/types';
 import { colors, kinds, ui } from '../../lib/ui';
 import { WuCoin } from '../../lib/WuCoin';
 
-type HomeGame = Pick<Game, 'id' | 'sport' | 'home_team' | 'away_team' | 'commence_time' | 'game_lines'>;
 type HomeMatchup = Pick<FantasyMatchup, 'id' | 'starts_at' | 'team1_name' | 'team2_name'>;
 
 type HomeData = {
   activities: Activity[];
-  games: HomeGame[];
+  bettable: Bettable;
   matchups: HomeMatchup[];
   standings: Standing[]; // every member, ranked this month; also the name lookup
 };
@@ -51,33 +50,22 @@ async function fetchMatchups(memberIds: string[]): Promise<HomeMatchup[]> {
 }
 
 async function fetchHome(groupId: string, me: string): Promise<HomeData> {
-  const now = new Date();
-  const weekOut = new Date(now.getTime() + 7 * 24 * 3600 * 1000);
-  const [activities, games, standings] = await Promise.all([
+  const [activities, bettable, standings] = await Promise.all([
     fetchActivities(groupId, me),
-    supabase
-      .from('games')
-      .select('id, sport, home_team, away_team, commence_time, game_lines(market, outcome, point, price)')
-      .gt('commence_time', now.toISOString())
-      .lt('commence_time', weekOut.toISOString())
-      .order('commence_time')
-      .limit(200),
+    fetchBettable(groupId, me),
     fetchStandings(groupId, 'month'),
   ]);
-  if (games.error) throw games.error;
   const matchups = await fetchMatchups(standings.map((s) => s.user_id));
-  return { activities, games: (games.data ?? []) as HomeGame[], matchups, standings };
+  return { activities, bettable, matchups, standings };
 }
 
 const gameTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
-type GameCard = { id: string; top: string; bottom: string; at: string; prices?: [number?, number?] };
+type MatchupCard = { id: string; top: string; bottom: string; at: string };
 
-const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
-
-// One league's tab on Home: the next games, each team with its moneyline, then a link to every line.
-function GamesPage({ cards, href, more, kind }: { cards: GameCard[]; href: Href; more: string; kind: 'sports' | 'fantasy' }) {
+// Fantasy tab on Home: the next matchups, then a link to their lines.
+function MatchupsPage({ cards, href }: { cards: MatchupCard[]; href: Href }) {
   return (
     <View style={{ gap: 10 }}>
       {cards.map((c) => (
@@ -86,14 +74,13 @@ function GamesPage({ cards, href, more, kind }: { cards: GameCard[]; href: Href;
           {[c.top, c.bottom].map((name, i) => (
             <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <TeamBadge name={name} size={28} />
-              <Text numberOfLines={1} style={{ fontWeight: '700', flex: 1 }}>{kind === 'sports' ? nickname(name) : name}</Text>
-              {c.prices?.[i] !== undefined && <Text style={[ui.number, { fontSize: 15 }]}>{signed(c.prices[i]!)}</Text>}
+              <Text numberOfLines={1} style={{ fontWeight: '700', flex: 1 }}>{name}</Text>
             </View>
           ))}
         </Card>
       ))}
       <Tap href={href} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
-        <Text style={ui.link}>{more}</Text>
+        <Text style={ui.link}>All fantasy matchups</Text>
         <Icon name="chevron-right" size={15} color={colors.accent} />
       </Tap>
     </View>
@@ -184,6 +171,7 @@ export default function HomeScreen() {
     void load();
     void reloadGroups();
   }, [load, reloadGroups]);
+  const slip = useBetSlip(groupId, () => void load());
 
   async function refresh() {
     setRefreshing(true);
@@ -211,14 +199,6 @@ export default function HomeScreen() {
   const live = data?.activities.filter((a) => a.type === 'event' && a.status === 'live') ?? [];
   const featured = data?.activities.filter((a) => a.featured && a.status === 'upcoming') ?? [];
   const results = data ? recentResults(data.activities, 5) : [];
-  const gameCards = (sport: string): GameCard[] =>
-    (data?.games ?? [])
-      .filter((g) => g.sport === sport)
-      .slice(0, 6)
-      .map((g) => {
-        const ml = (side: string) => g.game_lines.find((l) => l.market === 'h2h' && l.outcome === side)?.price;
-        return { id: g.id, top: g.away_team, bottom: g.home_team, at: g.commence_time, prices: [ml('away'), ml('home')] };
-      });
   const fantasyCards = (data?.matchups ?? []).slice(0, 6).map((m) => ({ id: m.id, top: m.team1_name, bottom: m.team2_name, at: m.starts_at }));
 
   // Featured first, then one tab per league with games this week, then fantasy once someone has linked a team.
@@ -265,51 +245,54 @@ export default function HomeScreen() {
         </View>
       ),
     },
-    ...SPORTS.map((s) => ({ ...s, cards: gameCards(s.key) }))
-      .filter((s) => s.cards.length > 0)
+    ...SPORTS.map((s) => ({ ...s, games: data.bettable.games.filter((g) => g.sport === s.key) }))
+      .filter((s) => s.games.length > 0)
       .map((s) => ({
         key: s.key,
         label: s.label,
-        render: () => <GamesPage cards={s.cards} href={`${base}/${s.key}` as Href} more={`All ${s.label} lines`} kind="sports" />,
+        render: () => <GameList games={s.games} staked={data.bettable.staked} picked={slip.picked} onPick={slip.toggle} />,
       })),
     ...(fantasyCards.length > 0
-      ? [{ key: 'fantasy', label: 'Fantasy', render: () => <GamesPage cards={fantasyCards} href={`${base}/fantasy` as Href} more="All fantasy matchups" kind="fantasy" /> }]
+      ? [{ key: 'fantasy', label: 'Fantasy', render: () => <MatchupsPage cards={fantasyCards} href={`${base}/fantasy` as Href} /> }]
       : []),
   ] : [];
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.bg }}
-      contentContainerStyle={{ padding: 16, gap: 24 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
-    >
-      {error && (
-        <Card onPress={refresh}>
-          <Text style={ui.error}>{error}</Text>
-          <Text style={ui.link}>Tap to retry</Text>
-        </Card>
-      )}
-      {!data && !error && <ActivityIndicator color={colors.accent} />}
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView
+        style={{ backgroundColor: colors.bg }}
+        contentContainerStyle={{ padding: 16, gap: 24, paddingBottom: 16 + slip.bottomPad }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
+      >
+        {error && (
+          <Card onPress={refresh}>
+            <Text style={ui.error}>{error}</Text>
+            <Text style={ui.link}>Tap to retry</Text>
+          </Card>
+        )}
+        {!data && !error && <ActivityIndicator color={colors.accent} />}
 
-      {data && (
-        <>
-          <Hero balance={balance} standings={data.standings} me={me} />
+        {data && (
+          <>
+            <Hero balance={balance} standings={data.standings} me={me} />
 
-          {queue.length > 0 && (
-            <Section title="To do">
-              {queue.map((a) => <ActionCard key={a.id} a={a} onDone={onDone} />)}
-            </Section>
-          )}
+            {queue.length > 0 && (
+              <Section title="To do">
+                {queue.map((a) => <ActionCard key={a.id} a={a} onDone={onDone} />)}
+              </Section>
+            )}
 
-          {live.length > 0 && (
-            <Section title="Live now">
-              {live.map((a) => <LiveCard key={a.id} a={a} names={names} onDone={onDone} />)}
-            </Section>
-          )}
+            {live.length > 0 && (
+              <Section title="Live now">
+                {live.map((a) => <LiveCard key={a.id} a={a} names={names} onDone={onDone} />)}
+              </Section>
+            )}
 
-          <Pager pages={pages} initial="featured" />
-        </>
-      )}
-    </ScrollView>
+            <Pager pages={pages} initial="featured" />
+          </>
+        )}
+      </ScrollView>
+      {slip.overlay}
+    </View>
   );
 }

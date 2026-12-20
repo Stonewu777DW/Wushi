@@ -37,6 +37,47 @@ export type Game = {
   game_lines: GameLine[];
 };
 
+export type PropMarket =
+  | 'player_pass_yds' | 'player_pass_tds' | 'player_rush_yds' | 'player_reception_yds'
+  | 'player_field_goals' | 'player_pass_interceptions' | 'player_anytime_td';
+export type PropOutcome = 'over' | 'under' | 'yes';
+
+// One side of a player prop line (0013). Anytime TD has outcome 'yes' and no point.
+export type GameProp = { id: string; market: PropMarket; player: string; outcome: PropOutcome; point: number | null; price: number };
+
+export type PropBet = {
+  id: string;
+  group_id: string;
+  game_id: string;
+  market: PropMarket;
+  player: string;
+  outcome: PropOutcome;
+  point: number | null;
+  price: number;
+  stake: number;
+  status: 'open' | 'won' | 'lost' | 'push';
+  created_at: string;
+};
+
+// A parlay (0014): legs on different games, each a game line or a player prop.
+export type ParlayLeg = {
+  game_id: string;
+  market: SportsMarket | PropMarket;
+  outcome: SportsOutcome | PropOutcome;
+  player: string | null;
+  point: number | null;
+  price: number;
+  status: 'open' | 'won' | 'lost' | 'push';
+};
+export type Parlay = {
+  id: string;
+  group_id: string;
+  stake: number;
+  status: 'open' | 'won' | 'lost' | 'push';
+  payout: number | null;
+  created_at: string;
+};
+
 export type SportsBet = {
   id: string;
   game_id: string;

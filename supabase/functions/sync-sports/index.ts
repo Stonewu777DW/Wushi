@@ -238,13 +238,17 @@ async function syncProps(db: SupabaseClient) {
   return pulled;
 }
 
-// Final stats from the ESPN box score for completed games that have open prop bets and no stats yet.
+// Final stats from the ESPN box score for completed games that have open prop bets (or open parlay prop legs) and no stats yet.
 const num = (x: string) => Number(x.split('/')[0]) || 0;
 async function propResultsFromEspn(db: SupabaseClient) {
-  const { data: games, error } = await db.from('games')
-    .select('id, sport, home_team, away_team, commence_time, prop_bets!inner(status)')
-    .eq('completed', true).eq('prop_bets.status', 'open');
-  if (error) throw error;
+  const cols = 'id, sport, home_team, away_team, commence_time';
+  const [bets, legs] = await Promise.all([
+    db.from('games').select(`${cols}, prop_bets!inner(status)`).eq('completed', true).eq('prop_bets.status', 'open'),
+    db.from('games').select(`${cols}, parlay_legs!inner(status, player_key)`).eq('completed', true).eq('parlay_legs.status', 'open').not('parlay_legs.player_key', 'is', null),
+  ]);
+  if (bets.error) throw bets.error;
+  if (legs.error) throw legs.error;
+  const games = [...new Map([...bets.data, ...legs.data].map((g) => [g.id, g])).values()];
   const unmatched: string[] = [];
   for (const g of games as Finished[]) {
     const { count } = await db.from('prop_results').select('*', { count: 'exact', head: true }).eq('game_id', g.id);
@@ -316,5 +320,7 @@ Deno.serve(async (req) => {
   if (settled.error) throw settled.error;
   const props = await db.rpc('settle_prop_bets');
   if (props.error) throw props.error;
-  return Response.json({ ...out, settled: settled.data, settledProps: props.data, creditsRemaining: remaining });
+  const parlays = await db.rpc('settle_parlays');
+  if (parlays.error) throw parlays.error;
+  return Response.json({ ...out, settled: settled.data, settledProps: props.data, settledParlays: parlays.data, creditsRemaining: remaining });
 });

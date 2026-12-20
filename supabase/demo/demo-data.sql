@@ -21,7 +21,7 @@ declare
   pp uuid;
   real_games text[];
 begin
-  if to_regclass('public.friendly_bets') is null or to_regclass('public.events') is null or to_regclass('public.fantasy_bets') is null or to_regclass('public.brackets') is null or to_regclass('public.game_props') is null then
+  if to_regclass('public.friendly_bets') is null or to_regclass('public.events') is null or to_regclass('public.fantasy_bets') is null or to_regclass('public.brackets') is null or to_regclass('public.game_props') is null or to_regclass('public.parlays') is null then
     raise exception 'Run the database update first, then this file';
   end if;
 
@@ -100,6 +100,22 @@ begin
     select id into pp from game_props where game_id = 'demo-nfl-done' and player_key = 'jaxon smith njigba';
     perform place_prop_bet(g, pp, 30);
   end loop;
+  -- Parlays: one leg on the finished game (settles as won below), the rest on real upcoming games, so they show as ongoing.
+  if real_games[2] is not null then
+    perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
+    perform place_parlay(g, jsonb_build_array(
+      jsonb_build_object('game', 'demo-nfl-done', 'market', 'h2h', 'outcome', 'home'),
+      jsonb_build_object('game', real_games[2], 'market', 'h2h', 'outcome', 'away')), 40);
+  end if;
+  if real_games[1] is not null then
+    select id into pp from game_props where game_id = 'demo-nfl-done' and player_key = 'geno smith' and outcome = 'over';
+    foreach u in array coalesce(real_users, '{}') loop
+      perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+      perform place_parlay(g, jsonb_build_array(
+        jsonb_build_object('prop', pp),
+        jsonb_build_object('game', real_games[1], 'market', 'h2h', 'outcome', 'home')), 25);
+    end loop;
+  end if;
   update games set commence_time = now() - interval '4 hours', completed = true, home_score = 27, away_score = 20
     where id = 'demo-nfl-done';
   insert into prop_results (game_id, market, player_key, value) values
@@ -107,6 +123,7 @@ begin
     ('demo-nfl-done', 'player_anytime_td', 'kenneth walker', 0);
   perform settle_sports_bets();
   perform settle_prop_bets();
+  perform settle_parlays();
 
   -- Friendly bets.
   -- 1. Resolved: Lee's line on poker night, proposed by Lee and confirmed by Kim. Counted last month, so last month has an award winner.

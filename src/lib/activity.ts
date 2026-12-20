@@ -1,7 +1,7 @@
 // One shared model for Home and My Bets. Friendly bets, sports bets, fantasy bets and events are read
 // from their existing tables and translated here; nothing is stored in this shape.
 import { supabase } from './supabase';
-import type { Bracket, FantasyBet, FantasyMatchup, FriendlyBet, FriendlyWager, GroupEvent, SportsBet } from './types';
+import type { Bracket, FantasyBet, FantasyMatchup, FriendlyBet, FriendlyWager, GroupEvent, Parlay, ParlayLeg, PropBet, SportsBet } from './types';
 
 export type ActivityType = 'friendly' | 'sports' | 'fantasy' | 'event' | 'bracket';
 
@@ -151,12 +151,19 @@ export function fromFriendlyBet(b: FriendlyRow, me: string, now = new Date()): A
 export type SportsBetRow = SportsBet & { group_id: string; games: { sport: string; home_team: string; away_team: string; commence_time: string; completed: boolean } };
 
 export function fromSportsBet(b: SportsBetRow, now = new Date()): Activity {
-  const g = b.games;
-  const team = b.outcome === 'home' ? g.home_team : g.away_team;
+  const team = b.outcome === 'home' ? b.games.home_team : b.games.away_team;
   const selection =
     b.market === 'totals' ? `${b.outcome === 'over' ? 'Over' : 'Under'} ${b.point}`
     : b.market === 'spreads' ? `${team} ${signed(b.point ?? 0)}`
     : `${team} ML`;
+  return houseBet(b, selection, now);
+}
+
+type HouseBetRow = Pick<SportsBet, 'id' | 'price' | 'stake' | 'status'> & { group_id: string; games: SportsBetRow['games'] };
+
+// Sports and prop bets: the app is the house, so both settle the same way.
+function houseBet(b: HouseBetRow, selection: string, now: Date): Activity {
+  const g = b.games;
   const status: ActivityStatus =
     b.status !== 'open' ? 'completed' : g.completed ? 'awaiting_result' : new Date(g.commence_time) <= now ? 'live' : 'upcoming';
   return {
@@ -182,6 +189,63 @@ export function fromSportsBet(b: SportsBetRow, now = new Date()): Activity {
     actionLabel: null,
     featured: false,
     deepLink: `/group/${b.group_id}/${g.sport}`,
+  };
+}
+
+export type PropBetRow = PropBet & { games: SportsBetRow['games'] };
+
+const PROP_LABELS: Record<PropBet['market'], string> = {
+  player_pass_yds: 'passing yards',
+  player_pass_tds: 'passing TDs',
+  player_pass_interceptions: 'interceptions',
+  player_rush_yds: 'rushing yards',
+  player_reception_yds: 'receiving yards',
+  player_field_goals: 'field goals',
+  player_anytime_td: 'anytime TD',
+};
+
+export function fromPropBet(b: PropBetRow, now = new Date()): Activity {
+  const selection = b.outcome === 'yes' ? `${b.player} anytime TD` : `${b.player} ${b.outcome === 'over' ? 'Over' : 'Under'} ${b.point} ${PROP_LABELS[b.market]}`;
+  return houseBet(b, selection, now);
+}
+
+export type ParlayRow = Parlay & { parlay_legs: (ParlayLeg & { games: SportsBetRow['games'] })[] };
+
+function legLabel(l: ParlayRow['parlay_legs'][number]): string {
+  const team = l.outcome === 'home' ? l.games.home_team : l.games.away_team;
+  if (l.player) return l.outcome === 'yes' ? `${l.player} anytime TD` : `${l.player} ${l.outcome === 'over' ? 'Over' : 'Under'} ${l.point}`;
+  if (l.market === 'totals') return `${l.outcome === 'over' ? 'Over' : 'Under'} ${l.point}`;
+  return l.market === 'spreads' ? `${team} ${signed(l.point ?? 0)}` : `${team} ML`;
+}
+
+export function fromParlay(p: ParlayRow, now = new Date()): Activity {
+  const games = p.parlay_legs.map((l) => l.games);
+  const first = games.map((g) => g.commence_time).sort()[0];
+  const status: ActivityStatus =
+    p.status !== 'open' ? 'completed' : games.every((g) => g.completed) ? 'awaiting_result' : new Date(first) <= now ? 'live' : 'upcoming';
+  return {
+    id: p.id,
+    groupId: p.group_id,
+    type: 'sports',
+    title: `Parlay · ${p.parlay_legs.length} legs`,
+    userRole: 'bettor',
+    userPosition: p.parlay_legs.map(legLabel).join(' + '),
+    rsvp: null,
+    creatorId: null,
+    participantIds: [],
+    status,
+    sortAt: first,
+    location: null,
+    stake: p.stake,
+    buyIn: null,
+    result: p.status === 'open' ? null : p.status,
+    payout: p.payout,
+    winnerIds: [],
+    action: null,
+    requiresAction: false,
+    actionLabel: null,
+    featured: false,
+    deepLink: `/group/${p.group_id}/${games[0].sport}`,
   };
 }
 
@@ -266,9 +330,13 @@ async function rows<T>(q: PromiseLike<{ data: unknown; error: { message: string 
 // Everything in the group as Activity, soonest first. RLS still decides what each bet shows
 // (a friendly bet about you is simply not returned). Home and My Bets filter this list.
 export async function fetchActivities(groupId: string, me: string): Promise<Activity[]> {
-  const [friendly, sports, fantasy, events, brackets] = await Promise.all([
+  const [friendly, sports, props, parlays, fantasy, events, brackets] = await Promise.all([
     rows<FriendlyRow>(supabase.from('friendly_bets').select('*, friendly_wagers(user_id, side, amount, payout)').eq('group_id', groupId)),
     rows<SportsBetRow>(supabase.from('sports_bets').select('*, games(sport, home_team, away_team, commence_time, completed)').eq('group_id', groupId).eq('user_id', me)),
+    rows<PropBetRow>(supabase.from('prop_bets').select('*, games(sport, home_team, away_team, commence_time, completed)').eq('group_id', groupId).eq('user_id', me)),
+    rows<ParlayRow>(
+      supabase.from('parlays').select('*, parlay_legs(*, games(sport, home_team, away_team, commence_time, completed))').eq('group_id', groupId).eq('user_id', me),
+    ),
     rows<FantasyBetRow>(
       supabase.from('fantasy_bets').select('*, fantasy_matchups(week, starts_at, completed, team1_key, team1_name, team2_name)').eq('group_id', groupId).eq('user_id', me),
     ),
@@ -279,6 +347,8 @@ export async function fetchActivities(groupId: string, me: string): Promise<Acti
   return [
     ...friendly.map((b) => fromFriendlyBet(b, me, now)),
     ...sports.map((b) => fromSportsBet(b, now)),
+    ...props.map((b) => fromPropBet(b, now)),
+    ...parlays.map((p) => fromParlay(p, now)),
     ...fantasy.map((b) => fromFantasyBet(b, now)),
     ...events.map((e) => fromEvent(e, me)),
     ...brackets.map((b) => fromBracket(b, me, now)),
