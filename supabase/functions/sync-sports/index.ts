@@ -8,13 +8,14 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 // Must match SPORTS in src/lib/sports.ts. Listed in priority order: only the first MAX_LEAGUES in-season
 // leagues get odds, which keeps daily pulls inside the Odds API free tier (500 credits/month, ~90 per league).
 const MAX_LEAGUES = 4;
-const SPORTS = ['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba', 'baseball_mlb', 'icehockey_nhl'];
+const SPORTS = ['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba', 'basketball_ncaab', 'baseball_mlb', 'icehockey_nhl'];
 const BOOKMAKER = 'draftkings'; // preferred book; falls back to the first US book listed
 const API = 'https://api.the-odds-api.com/v4/sports';
 const ESPN: Record<string, string> = {
   americanfootball_nfl: 'football/nfl',
   americanfootball_ncaaf: 'football/college-football',
   basketball_nba: 'basketball/nba',
+  basketball_ncaab: 'basketball/mens-college-basketball',
   baseball_mlb: 'baseball/mlb',
   icehockey_nhl: 'hockey/nhl',
 };
