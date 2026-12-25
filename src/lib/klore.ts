@@ -53,7 +53,7 @@ export type AwardSeason = { group_id: string; year: number; phase: 'nominate' | 
 export type SeasonAward = { id: string; group_id: string; year: number; name: string; winner_id: string | null; created_at: string };
 export type AwardNomination = { id: string; award_id: string; group_id: string; nominated_by: string | null; name: string; member_id: string | null; lore_id: string | null; why: string | null; created_at: string };
 
-export type Notice = { id: string; group_id: string; user_id: string | null; actor_id: string | null; body: string; path: string; created_at: string };
+export type Notice = { id: string; group_id: string; user_id: string | null; actor_id: string | null; kind: 'look' | 'tagged' | 'quoted' | 'reveal' | 'awards' | 'bet' | 'month' | 'todo'; body: string; path: string; created_at: string };
 
 const parse = (date: string) => {
   const [y, m, d] = date.split('-').map(Number);

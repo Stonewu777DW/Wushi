@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { View, type ColorValue } from 'react-native';
 import { takePendingInvite } from '../lib/invite';
 import { ActiveGroupProvider } from '../lib/activeGroup';
+import { usePushSetup } from '../lib/push';
 import { SessionProvider, useSession } from '../lib/session';
 import { colors, navTheme } from '../lib/ui';
 
@@ -31,6 +32,7 @@ function RootStack() {
   useEffect(() => {
     if (session) void takePendingInvite().then((code) => code && router.replace(`/join/${code}`));
   }, [session]);
+  usePushSetup(session?.user.id, loading);
   if (loading) return null;
 
   const stack = (

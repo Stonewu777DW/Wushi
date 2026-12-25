@@ -74,6 +74,12 @@ createServer((req, res) => {
     up.on('error', (e) => json(502, { message: e.message }));
     return req.pipe(up);
   }
+  // Edge functions: run one by hand, see README.md.
+  if (url.pathname.startsWith('/functions/v1')) {
+    const up = request({ port: 8000, method: req.method, path: req.url, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    up.on('error', () => json(404, { message: 'Function not running' }));
+    return req.pipe(up);
+  }
   const chunks = [];
   req.on('data', (c) => chunks.push(c)).on('end', () => {
     const body = Buffer.concat(chunks);

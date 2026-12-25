@@ -497,5 +497,14 @@ begin
     select distinct on (n.award_id, f) n.award_id, n.id, f from award_nominations n join season_awards a on a.id = n.award_id, unnest(array[jay, kim, lee]) f
     where a.group_id = g and a.year = yr and n.member_id is distinct from f order by n.award_id, f, n.created_at;
 
+  -- Notifications: spread over the last days, the newest still unread. Nothing here may buzz a real phone.
+  set constraints all immediate; -- writes the notices of the bets settled above
+  delete from notices where group_id = g and kind = 'awards' and path = '/awards/' || (yr - 1);
+  update notices n set pushed_at = now(), created_at = now() - v.age
+    from (select id, row_number() over (partition by user_id order by case kind when 'quoted' then 0 when 'bet' then 1 when 'tagged' then 2 else 3 end, id) * interval '7 hours' as age
+      from notices where group_id = g) v
+    where v.id = n.id;
+  update group_members set notices_seen_at = now() - interval '1 day' where group_id = g;
+
   perform set_config('request.jwt.claims', '', true);
 end $$;
