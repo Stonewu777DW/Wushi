@@ -1,0 +1,298 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useFocusEffect, type Href } from 'expo-router';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import { Text } from '../../lib/Text';
+import { supabase } from '../../lib/supabase';
+import { Card, Section, Tap } from '../../lib/Card';
+import { Podium } from '../../lib/Podium';
+import { TeamBadge } from '../../lib/TeamBadge';
+import { fetchBettable, GameList, useBetSlip, type Bettable } from '../../lib/GameCard';
+import { useActiveGroup } from '../../lib/activeGroup';
+import { useSession } from '../../lib/session';
+import { GroupForms } from '../../lib/GroupForms';
+import { InstallHint } from '../../lib/InstallHint';
+import { fetchActivities, type Activity } from '../../lib/activity';
+import { ActionCard, BracketCard, EventCard, FriendlyCard, LiveCard, ResultCard, recentResults, useNow, type Names } from '../../lib/ActivityCards';
+import { fetchStandings } from '../../lib/leaderboard';
+import { SPORTS } from '../../lib/sports';
+import { Pager, type Page } from '../../lib/Pager';
+import type { FantasyMatchup, Standing } from '../../lib/types';
+import { colors, kinds, ui } from '../../lib/ui';
+import { WuCoin } from '../../lib/WuCoin';
+
+type HomeMatchup = Pick<FantasyMatchup, 'id' | 'starts_at' | 'team1_name' | 'team2_name'>;
+
+type HomeData = {
+  activities: Activity[];
+  bettable: Bettable;
+  matchups: HomeMatchup[];
+  standings: Standing[]; // every member, ranked this month; also the name lookup
+};
+
+const leagueOf = (teamKey: string) => teamKey.split('.t.')[0];
+
+// Upcoming fantasy matchups in the leagues this group's members have linked.
+async function fetchMatchups(memberIds: string[]): Promise<HomeMatchup[]> {
+  const teams = await supabase.from('fantasy_teams').select('team_key').in('user_id', memberIds);
+  if (teams.error) throw teams.error;
+  const leagues = [...new Set((teams.data ?? []).map((t) => leagueOf(t.team_key as string)))];
+  if (leagues.length === 0) return [];
+  const { data, error } = await supabase
+    .from('fantasy_matchups')
+    .select('id, starts_at, team1_name, team2_name')
+    .in('league_key', leagues)
+    .eq('completed', false)
+    .order('starts_at')
+    .limit(10);
+  if (error) throw error;
+  return (data ?? []) as HomeMatchup[];
+}
+
+async function fetchHome(groupId: string, me: string): Promise<HomeData> {
+  const [activities, bettable, standings] = await Promise.all([
+    fetchActivities(groupId, me),
+    fetchBettable(groupId, me),
+    fetchStandings(groupId, 'month'),
+  ]);
+  const matchups = await fetchMatchups(standings.map((s) => s.user_id));
+  return { activities, bettable, matchups, standings };
+}
+
+const gameTime = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+
+type MatchupCard = { id: string; top: string; bottom: string; at: string };
+
+// Fantasy tab on Home: the next matchups, then a link to their lines.
+function MatchupsPage({ cards, href }: { cards: MatchupCard[]; href: Href }) {
+  return (
+    <View style={{ gap: 10 }}>
+      {cards.map((c) => (
+        <Card key={c.id} href={href} style={{ gap: 10 }}>
+          <Text style={[ui.muted, { fontSize: 13 }]}>{gameTime(c.at)}</Text>
+          {[c.top, c.bottom].map((name, i) => (
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TeamBadge name={name} size={28} />
+              <Text numberOfLines={1} style={{ fontWeight: '700', flex: 1 }}>{name}</Text>
+            </View>
+          ))}
+        </Card>
+      ))}
+      <Tap href={href} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
+        <Text style={ui.link}>All fantasy matchups</Text>
+        <Icon name="chevron-right" size={15} color={colors.accent} />
+      </Tap>
+    </View>
+  );
+}
+
+const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10 < 4 ? n % 10 : 0]}`;
+
+// The first thing on Home: your stack, where you stand this month and how the month is going.
+// Rises in once on load (skipped with reduce motion) and opens the leaderboard.
+function Hero({ balance, standings, me }: { balance: number; standings: Standing[]; me: string }) {
+  const rank = standings.findIndex((s) => s.user_id === me) + 1;
+  const month = standings.find((s) => s.user_id === me)?.balance ?? 0;
+  const enter = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (reduce) return enter.setValue(1);
+      Animated.timing(enter, { toValue: 1, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start();
+    });
+  }, [enter]);
+  return (
+    <Animated.View style={{ opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
+      <Tap href="/leaderboard" style={styles.hero} label="Your coins and rank">
+        <View style={styles.heroChip}><WuCoin size={132} /></View>
+        <Text style={[ui.muted, { fontWeight: '600' }]}>Your stack</Text>
+        <Text style={[ui.number, styles.heroBalance]}>{balance.toLocaleString()}</Text>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+          <View style={[styles.stat, { backgroundColor: month < 0 ? colors.dangerDim : colors.accentDim }]}>
+            <Text style={[ui.number, { fontSize: 14, color: month < 0 ? colors.danger : colors.accent }]}>
+              {month > 0 ? '+' : ''}{month.toLocaleString()}
+            </Text>
+            <Text style={{ fontSize: 14, color: colors.muted }}>this month</Text>
+          </View>
+          {rank > 0 && (
+            <View style={[styles.stat, { backgroundColor: colors.raised }]}>
+              <Icon name="trophy" size={14} color={colors.accent} />
+              <Text style={[ui.number, { fontSize: 14 }]}>{ordinal(rank)}</Text>
+              <Text style={{ fontSize: 14, color: colors.muted }}>of {standings.length}</Text>
+            </View>
+          )}
+        </View>
+      </Tap>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: {
+    borderRadius: 22,
+    padding: 20,
+    paddingTop: 18,
+    gap: 2,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.accentLine,
+    backgroundColor: colors.surface,
+    backgroundImage: `radial-gradient(circle at 92% 8%, ${colors.accentDim} 0%, rgba(0, 0, 0, 0) 70%), linear-gradient(180deg, #1a1a1a 0%, #0c0c0c 100%)`,
+    boxShadow: `0 10px 40px ${colors.accentDim}`,
+  },
+  heroChip: { position: 'absolute', right: -26, top: -22, transform: [{ rotate: '-14deg' }], opacity: 0.95 },
+  heroBalance: { fontSize: 52, letterSpacing: -2, lineHeight: 58 },
+  stat: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+});
+
+export default function WushiScreen() {
+  const { group, balance, loading, reload: reloadGroups } = useActiveGroup();
+  const { session } = useSession();
+  const me = session!.user.id; // tabs are only mounted when signed in
+  const now = useNow();
+  const [data, setData] = useState<HomeData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const groupId = group?.id;
+
+  const load = useCallback(async () => {
+    if (!groupId) return;
+    try {
+      setData(await fetchHome(groupId, me));
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [groupId, me]);
+  useFocusEffect(useCallback(() => void load(), [load]));
+
+  // After an RSVP, start or end: reload Home and the balance in the top bar (buy-ins move coins).
+  const onDone = useCallback(() => {
+    void load();
+    void reloadGroups();
+  }, [load, reloadGroups]);
+  const slip = useBetSlip(groupId, () => void load());
+
+  async function refresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
+  if (loading) return <View style={ui.screen}><ActivityIndicator color={colors.accent} /></View>;
+
+  // New user: no group yet, so Home is the place to create or join one.
+  if (!group) {
+    return (
+      <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
+        <Text style={ui.title}>Welcome to Klore</Text>
+        <Text style={ui.muted}>Start a group, or join with a code.</Text>
+        <GroupForms />
+        <InstallHint />
+      </ScrollView>
+    );
+  }
+
+  const base = `/group/${group.id}`;
+  const names: Names = new Map(data?.standings.map((s) => [s.user_id, s.user_id === me ? 'You' : s.name]));
+  const queue = data?.activities.filter((a) => a.requiresAction) ?? [];
+  const live = data?.activities.filter((a) => a.type === 'event' && a.status === 'live') ?? [];
+  const featured = data?.activities.filter((a) => a.featured && a.status === 'upcoming') ?? [];
+  const results = data ? recentResults(data.activities, 5) : [];
+  const fantasyCards = (data?.matchups ?? []).slice(0, 6).map((m) => ({ id: m.id, top: m.team1_name, bottom: m.team2_name, at: m.starts_at }));
+
+  // Featured first, then one tab per league with games this week, then fantasy once someone has linked a team.
+  const pages: Page[] = data ? [
+    {
+      key: 'featured',
+      label: 'Featured',
+      render: () => (
+        <View style={{ gap: 24 }}>
+          <View style={{ gap: 10 }}>
+            {featured.length === 0 && (
+              <Card href={`${base}/friendly/new` as Href}>
+                <Text style={ui.muted}>Quiet in here. Tap + to start something.</Text>
+              </Card>
+            )}
+            {featured.slice(0, 8).map((a) =>
+              a.type === 'event' ? <EventCard key={a.id} a={a} names={names} now={now} onDone={onDone} />
+              : a.type === 'bracket' ? <BracketCard key={a.id} a={a} names={names} now={now} />
+              : <FriendlyCard key={a.id} a={a} now={now} />,
+            )}
+            <View style={{ flexDirection: 'row', gap: 18 }}>
+              <Tap href={`${base}/events` as Href} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Icon name="calendar" size={15} color={kinds.event.color} />
+                <Text style={ui.link}>All events</Text>
+              </Tap>
+              <Tap href={`${base}/brackets` as Href} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Icon name="tournament" size={15} color={kinds.bracket.color} />
+                <Text style={ui.link}>All brackets</Text>
+              </Tap>
+            </View>
+          </View>
+
+          {results.length > 0 && (
+            <Section title="Recent results">
+              {results.map((a) => <ResultCard key={a.id} a={a} names={names} />)}
+            </Section>
+          )}
+
+          <Section title="Leaderboard this month" href="/leaderboard">
+            <Card href="/leaderboard" style={{ paddingTop: 18 }}>
+              <Podium top={data.standings.slice(0, 3)} signed compact />
+            </Card>
+          </Section>
+        </View>
+      ),
+    },
+    ...SPORTS.map((s) => ({ ...s, games: data.bettable.games.filter((g) => g.sport === s.key) }))
+      .filter((s) => s.games.length > 0)
+      .map((s) => ({
+        key: s.key,
+        label: s.label,
+        render: () => <GameList games={s.games} staked={data.bettable.staked} picked={slip.picked} onPick={slip.toggle} />,
+      })),
+    ...(fantasyCards.length > 0
+      ? [{ key: 'fantasy', label: 'Fantasy', render: () => <MatchupsPage cards={fantasyCards} href={`${base}/fantasy` as Href} /> }]
+      : []),
+  ] : [];
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView
+        style={{ backgroundColor: colors.bg }}
+        contentContainerStyle={{ padding: 16, gap: 24, paddingBottom: 16 + slip.bottomPad }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
+      >
+        {error && (
+          <Card onPress={refresh}>
+            <Text style={ui.error}>{error}</Text>
+            <Text style={ui.link}>Tap to retry</Text>
+          </Card>
+        )}
+        {!data && !error && <ActivityIndicator color={colors.accent} />}
+
+        {data && (
+          <>
+            <Hero balance={balance} standings={data.standings} me={me} />
+
+            {queue.length > 0 && (
+              <Section title="To do">
+                {queue.map((a) => <ActionCard key={a.id} a={a} onDone={onDone} />)}
+              </Section>
+            )}
+
+            {live.length > 0 && (
+              <Section title="Live now">
+                {live.map((a) => <LiveCard key={a.id} a={a} names={names} onDone={onDone} />)}
+              </Section>
+            )}
+
+            <Pager pages={pages} initial="featured" />
+          </>
+        )}
+      </ScrollView>
+      {slip.overlay}
+    </View>
+  );
+}

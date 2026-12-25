@@ -1,13 +1,13 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { useFocusEffect, type Href } from 'expo-router';
-import { Text } from '../../lib/Text';
-import { useActiveGroup } from '../../lib/activeGroup';
-import { useSession } from '../../lib/session';
-import { fetchActivities, myBetsTab, type Activity, type MyBetsTab } from '../../lib/activity';
-import { Card, KindIcon } from '../../lib/Card';
-import { colors, kinds, ui } from '../../lib/ui';
-import { WuCoin } from '../../lib/WuCoin';
+import { Text } from '../lib/Text';
+import { useActiveGroup } from '../lib/activeGroup';
+import { useSession } from '../lib/session';
+import { fetchActivities, myBetsTab, type Activity, type MyBetsTab } from '../lib/activity';
+import { Card, KindIcon } from '../lib/Card';
+import { colors, kinds, ui } from '../lib/ui';
+import { WuCoin } from '../lib/WuCoin';
 
 const TABS: { key: MyBetsTab; label: string; empty: string }[] = [
   { key: 'ongoing', label: 'Ongoing', empty: 'No open bets or upcoming events. Tap + to make one.' },

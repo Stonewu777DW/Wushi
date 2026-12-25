@@ -138,7 +138,7 @@ export default function FriendlyBetScreen() {
           </View>
           <SubmitButton
             disabled={!amountOk}
-            label={amountOk ? `Bet ${amountNum} on ${label(side)}` : amountNum > balance ? 'Not enough WuCoins' : `Enter ${bet.min_wager}–${bet.max_wager}`}
+            label={amountOk ? `Bet ${amountNum} on ${label(side)}` : amountNum > balance ? 'Not enough coins' : `Enter ${bet.min_wager}–${bet.max_wager}`}
             onPress={() => run(() => placeWager(bet.id, side, amountNum))}
           />
         </View>

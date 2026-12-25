@@ -162,7 +162,7 @@ export function FantasyBets({ groupId: id }: { groupId: string }) {
               <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderColor: colors.accent }}>
                 <Text style={{ fontWeight: '700' }}>{label(pick.market, pick.team === pick.matchup.team1_key ? pick.matchup.team1_name : pick.matchup.team2_name, pick.point)} (-110)</Text>
                 <Text style={ui.muted}>Line locks when you place the bet.</Text>
-                <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Stake (WuCoins)" keyboardType="number-pad" value={stake} onChangeText={setStake} />
+                <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Stake (coins)" keyboardType="number-pad" value={stake} onChangeText={setStake} />
                 {Number(stake) > 0 && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Text style={ui.muted}>To win</Text>

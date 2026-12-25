@@ -1,6 +1,6 @@
-# Wushi
+# Klore
 
-Betting between friends with WuCoins. Expo (React Native) + TypeScript, Supabase for auth and Postgres.
+Where a friend group's lore is kept: a shared timeline of big events and small moments, quotes, a Hall of Fame and yearly awards. Wushi, the group's betting game with its own coin, is one tab inside it. Expo (React Native) + TypeScript, Supabase for auth and Postgres.
 
 ## Setup
 
@@ -8,6 +8,14 @@ Betting between friends with WuCoins. Expo (React Native) + TypeScript, Supabase
 2. Run `supabase/migrations/*.sql` in order (SQL editor, or `supabase db push`). `0002` creates the public `avatars` storage bucket.
 3. `cp .env.example .env` (it already points at the shared Supabase project).
 4. `npm install && npx expo start`
+
+## Working on Klore
+
+- `dev/local/` runs the whole app against a throwaway local database with demo data, and takes screenshots. Use it to check every change.
+- **Look:** each group has its own (`groups.theme`, `src/lib/theme.ts`). Use `colors.accent` and friends from `src/lib/ui.ts`, never a hex value; on web they are CSS variables that follow the active group. Coins are `<WuCoin />`, and their name is `useGroupTheme().coinName`.
+- **Lore rows and dates:** `src/lib/klore.ts`. **People:** `useMembers()` in `src/lib/members.ts`. **Photos and videos:** `src/lib/media.ts`, the only file that knows where files are stored.
+- **Rules** (who can add, vote, reveal) live in `supabase/migrations/0015_klore.sql`, checked by `dev/local/klore.test.sql`.
+- **Demo data:** add to your feature's section in `supabase/demo/demo-data.sql`. Pictures for it are in `public/demo/`.
 
 ## Web link
 

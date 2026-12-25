@@ -40,7 +40,7 @@ export default function NewBracketScreen() {
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
       <TextInput style={ui.input} placeholder="Title, e.g. Best pizza in town" placeholderTextColor={placeholder} maxLength={60} value={title} onChangeText={setTitle} />
-      <TextInput style={ui.input} placeholder="Buy-in per player (WuCoins)" placeholderTextColor={placeholder} keyboardType="number-pad" value={buyIn} onChangeText={setBuyIn} />
+      <TextInput style={ui.input} placeholder="Buy-in per player (coins)" placeholderTextColor={placeholder} keyboardType="number-pad" value={buyIn} onChangeText={setBuyIn} />
 
       <Text style={{ fontWeight: '700' }}>Entrants</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>

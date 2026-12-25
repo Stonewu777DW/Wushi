@@ -42,7 +42,7 @@ export default function SignIn() {
     <View style={ui.screen}>
       <View style={{ alignItems: 'center', gap: 8, marginVertical: 24 }}>
         <WuCoin size={72} />
-        <Text style={[ui.title, { fontSize: 32 }]}>Wushi</Text>
+        <Text style={[ui.title, { fontSize: 32 }]}>Klore</Text>
       </View>
       <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Username" autoCapitalize="none" autoCorrect={false}
         value={username} onChangeText={setUsername} />

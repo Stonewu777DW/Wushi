@@ -69,7 +69,7 @@ export default function NewEventScreen() {
         ))}
       </View>
       <TextInput style={ui.input} placeholder="Name, e.g. Saturday at Pebble" placeholderTextColor={placeholder} maxLength={60} value={name} onChangeText={setName} />
-      <TextInput style={ui.input} placeholder="Buy-in per player (WuCoins)" placeholderTextColor={placeholder} keyboardType="number-pad" value={buyIn} onChangeText={setBuyIn} />
+      <TextInput style={ui.input} placeholder="Buy-in per player (coins)" placeholderTextColor={placeholder} keyboardType="number-pad" value={buyIn} onChangeText={setBuyIn} />
 
       <Text style={{ fontWeight: '700' }}>When</Text>
       <DayPicker onChange={setDay} />

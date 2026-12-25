@@ -1,4 +1,4 @@
--- Demo data: a "Wushi Demo" group with four fake friends and something on every screen.
+-- Demo data: a "Wushi Demo" group with four fake friends (lore and bets) and something on every screen.
 -- Run in the Supabase SQL editor after all migrations. Safe to re-run: it deletes the old demo first.
 -- Every real account is added to the demo group and given bets, wagers and events of its own,
 -- because most screens show your own activity.
@@ -367,6 +367,135 @@ begin
   perform enter_bracket_result(e, 1, 1);
   perform enter_bracket_result(e, 2, 3);
   perform enter_bracket_result(e, 3, 3);
+
+  perform set_config('request.jwt.claims', '', true);
+end $$;
+
+-- Klore: lore, quotes, Hall of Fame and awards in the same demo group. Pictures are public/demo/*.svg from the web build.
+-- One section per feature. Dates are relative to today, so it always looks recent.
+do $$
+declare
+  jay uuid := 'de000000-0000-0000-0000-000000000001';
+  kim uuid := 'de000000-0000-0000-0000-000000000002';
+  lee uuid := 'de000000-0000-0000-0000-000000000003';
+  mx uuid := 'de000000-0000-0000-0000-000000000004';
+  g uuid;
+  everyone uuid[];
+  u uuid;
+  trip uuid; cabin uuid; baseball uuid; arcade uuid; karaoke uuid; roast uuid;
+  chars uuid; locs uuid;
+  c1 uuid; c2 uuid; c3 uuid; c4 uuid; l1 uuid; l2 uuid; l3 uuid;
+  yr int := extract(year from current_date);
+begin
+  select id into g from groups where name = 'Wushi Demo' and created_by = jay;
+  select array_agg(user_id order by joined_at, user_id) into everyone from group_members where group_id = g;
+  update profiles p set display_name = n from (values (jay, 'Jay'), (kim, 'Kim'), (lee, 'Lee'), (mx, 'Max')) v(id, n) where p.id = v.id;
+
+  -- Look: the black and yellow 19.
+  perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
+  update groups set theme = '{"accent": "yellow", "coinName": "WuCoin", "coinText": "19", "coinStyle": "classic"}' where id = g;
+
+  -- Timeline: a finished trip, a weekend that is up for the vote, and small lore around them.
+  trip := (create_lore(g, 'big', 'Neon City Trip', 'Four days, no sleep', current_date - 40, current_date - 37, everyone)).id;
+  insert into memories (lore_id, group_id, created_by, kind, caption, path, width, height, created_at) values
+    (trip, g, jay, 'photo', 'We made it', 'demo/trip.svg', 800, 600, now() - interval '40 days'),
+    (trip, g, kim, 'photo', 'Pizza at 4am', 'demo/pizza.svg', 800, 600, now() - interval '39 days'),
+    (trip, g, lee, 'photo', 'The all in', 'demo/cards.svg', 800, 600, now() - interval '39 days'),
+    (trip, g, mx, 'photo', 'Lost on the drive', 'demo/road.svg', 800, 600, now() - interval '38 days'),
+    (trip, g, mx, 'words', 'Lee told the dealer it was their birthday. It was not. They sang anyway.', null, null, null, now() - interval '38 days');
+  insert into stories (lore_id, group_id, memory_id, author_id, body) values
+    (trip, g, null, jay, 'Max said they knew the way. Max did not know the way. Three hours later we were eating gas station burritos next to a dinosaur statue, and honestly it was the best part.'),
+    (trip, g, null, mx, 'For the record, the map was wrong.');
+  insert into stories (lore_id, group_id, memory_id, author_id, body)
+    select trip, g, id, lee, 'I had a pair of sevens. Nobody needs to know that.' from memories where lore_id = trip and caption = 'The all in';
+
+  cabin := (create_lore(g, 'big', 'Cabin Weekend', 'No signal, one pan', current_date - 6, current_date - 4, everyone)).id;
+  insert into memories (lore_id, group_id, created_by, kind, caption, path, width, height, created_at) values
+    (cabin, g, kim, 'photo', 'Home for the weekend', 'demo/cabin.svg', 800, 600, now() - interval '6 days'),
+    (cabin, g, lee, 'photo', 'Ghost stories', 'demo/fire.svg', 800, 600, now() - interval '5 days'),
+    (cabin, g, jay, 'photo', 'Max fell in right after this', 'demo/lake.svg', 800, 600, now() - interval '5 days'),
+    (cabin, g, mx, 'photo', 'Chef Jay', 'demo/pancakes.svg', 800, 600, now() - interval '4 days'),
+    (cabin, g, kim, 'words', 'Jay locked the keys in the car. Twice.', null, null, null, now() - interval '4 days');
+
+  baseball := (create_lore(g, 'small', 'Questionable Baseball', 'Home run with a frying pan', current_date - 18, null, array[jay, kim, lee] || everyone[5:])).id;
+  insert into memories (lore_id, group_id, created_by, kind, caption, path, width, height) values
+    (baseball, g, kim, 'photo', null, 'demo/pan.svg', 800, 600), (baseball, g, lee, 'photo', 'Second base', 'demo/cone.svg', 800, 600);
+  arcade := (create_lore(g, 'small', 'Arcade Night', '$40 for one bear', current_date - 2, null, everyone)).id;
+  insert into memories (lore_id, group_id, created_by, kind, caption, path, width, height) values
+    (arcade, g, mx, 'photo', null, 'demo/arcade.svg', 800, 600), (arcade, g, jay, 'photo', 'The bear', 'demo/claw.svg', 800, 600);
+  karaoke := (create_lore(g, 'small', 'Karaoke Until Closing', 'They asked us to leave', current_date - 75, null, array[jay, kim, mx])).id;
+  insert into memories (lore_id, group_id, created_by, kind, path, width, height) values (karaoke, g, kim, 'photo', 'demo/karaoke.svg', 800, 600);
+  roast := (create_lore(g, 'small', 'The Great Couch Move', null, current_date - 420, null, array[jay, lee, mx])).id;
+  insert into memories (lore_id, group_id, created_by, kind, caption) values
+    (roast, g, lee, 'words', 'Three flights of stairs. The couch did not fit. It lived in the hallway for a month.');
+  insert into lore_fires (lore_id, group_id, user_id) values (baseball, g, jay), (baseball, g, kim), (baseball, g, lee), (arcade, g, kim), (karaoke, g, mx);
+
+  -- Voting: the trip has been revealed. On the cabin the four friends are done and every real account still has to swipe.
+  insert into memory_votes (memory_id, lore_id, user_id, keep)
+    select m.id, m.lore_id, f, not (m.caption = 'We made it' and f <> jay) and not (m.caption = 'Home for the weekend' and f = mx)
+    from memories m, unnest(array[jay, kim, lee, mx]) f where m.lore_id in (trip, cabin);
+  perform reveal_lore(trip);
+
+  -- Quotes.
+  insert into quotes (group_id, created_by, body, said_by, said_by_name, said_on, lore_id) values
+    (g, kim, 'I''m not lost, I''m early for somewhere else.', mx, null, current_date - 38, trip),
+    (g, jay, 'If it''s on fire it''s cooked.', lee, null, current_date - 5, cabin),
+    (g, mx, 'You guys are my last customers. Ever.', null, 'Karaoke guy', current_date - 75, karaoke),
+    (g, lee, 'I could beat a goose.', jay, null, current_date - 11, null);
+
+  -- Hall of Fame.
+  select id into chars from hof_boards where group_id = g and kind = 'characters';
+  select id into locs from hof_boards where group_id = g and kind = 'locations';
+  insert into hof_entries (board_id, group_id, name, member_id, why, created_by) values
+    (chars, g, 'Max', mx, 'Has never once known the way', jay), (chars, g, 'Karaoke guy', null, 'Quit because of us', kim),
+    (chars, g, 'The dealer', null, 'Sang happy birthday to a liar', lee), (chars, g, 'Jay', jay, 'Keys. Car. Twice.', mx),
+    (locs, g, 'Dinosaur gas station', null, 'Best burrito of the trip', jay), (locs, g, 'The cabin', null, 'No signal, all lore', kim), (locs, g, 'The hallway couch', null, 'Gone, not forgotten', lee);
+  select id into c1 from hof_entries where board_id = chars and name = 'Max';
+  select id into c2 from hof_entries where board_id = chars and name = 'Karaoke guy';
+  select id into c3 from hof_entries where board_id = chars and name = 'The dealer';
+  select id into c4 from hof_entries where board_id = chars and name = 'Jay';
+  select id into l1 from hof_entries where board_id = locs and name = 'Dinosaur gas station';
+  select id into l2 from hof_entries where board_id = locs and name = 'The cabin';
+  select id into l3 from hof_entries where board_id = locs and name = 'The hallway couch';
+  update hof_entries set photo_id = (select id from memories where path = 'demo/karaoke.svg' and lore_id = karaoke) where id = c2;
+  update hof_entries set photo_id = (select id from memories where path = 'demo/cabin.svg' and lore_id = cabin) where id = l2;
+  update hof_entries set photo_id = (select id from memories where path = 'demo/road.svg' and lore_id = trip) where id = l1;
+  insert into lore_tags (lore_id, entry_id, group_id) values (trip, c1, g), (trip, c3, g), (trip, l1, g), (cabin, l2, g), (cabin, c4, g), (karaoke, c2, g), (roast, l3, g);
+  perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
+  perform set_hof_picks(chars, array[c1, c2, c3]); perform set_hof_picks(locs, array[l1, l2, l3]);
+  perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
+  perform set_hof_picks(chars, array[c2, c1, c4]); perform set_hof_picks(locs, array[l2, l1]);
+  perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
+  perform set_hof_picks(chars, array[c1, c4, c2, c3]); perform set_hof_picks(locs, array[l1, l3, l2]);
+
+  -- Awards: this year is up for the vote (friends have voted), last year is done.
+  perform start_award_season(g, yr - 1);
+  insert into award_nominations (award_id, group_id, nominated_by, name, member_id, lore_id, why)
+    select a.id, g, jay, v.name, v.member, v.proof, v.why from season_awards a join (values
+      ('Core Memory of the Year', 'The Great Couch Move', null::uuid, roast, 'It is still talked about'),
+      ('New Lore Character of the Year', 'The couch', null, roast, 'Main character energy'),
+      ('Lore Location of the Year', 'The hallway', null, roast, 'Home of the couch'),
+      ('Greatest Comeback', 'Lee', lee, null, 'Dead last in May, champion by fall')) v(award, name, member, proof, why)
+      on v.award = a.name where a.group_id = g and a.year = yr - 1;
+  perform advance_award_season(g, yr - 1);
+  insert into award_votes (award_id, nomination_id, user_id) select n.award_id, n.id, f from award_nominations n, unnest(array[jay, kim, mx]) f where n.group_id = g;
+  perform advance_award_season(g, yr - 1);
+  perform start_award_season(g, yr);
+  insert into award_nominations (award_id, group_id, nominated_by, name, member_id, lore_id, why, created_at)
+    select a.id, g, v.by_user, v.name, v.member, v.proof, v.why, now() + v.n * interval '1 second' from season_awards a join (values
+      (1, 'Core Memory of the Year', kim, 'Neon City Trip', null::uuid, trip, 'The dinosaur. The burritos.'),
+      (2, 'Core Memory of the Year', lee, 'Questionable Baseball', null, baseball, 'A frying pan home run'),
+      (3, 'New Lore Character of the Year', jay, 'Karaoke guy', null, karaoke, 'Quit his job because of us'),
+      (4, 'New Lore Character of the Year', mx, 'The dealer', null, trip, 'Sang to a liar'),
+      (5, 'Lore Location of the Year', jay, 'Dinosaur gas station', null, trip, 'Best burrito of the trip'),
+      (6, 'Lore Location of the Year', kim, 'The cabin', null, cabin, 'No signal, all lore'),
+      (7, 'Greatest Comeback', kim, 'Max', mx, trip, 'Found the hotel in the end'),
+      (8, 'Greatest Comeback', lee, 'Jay', jay, cabin, 'Got the keys out. Then again.')) v(n, award, by_user, name, member, proof, why)
+      on v.award = a.name where a.group_id = g and a.year = yr;
+  perform advance_award_season(g, yr);
+  insert into award_votes (award_id, nomination_id, user_id)
+    select distinct on (n.award_id, f) n.award_id, n.id, f from award_nominations n join season_awards a on a.id = n.award_id, unnest(array[jay, kim, lee]) f
+    where a.group_id = g and a.year = yr and n.member_id is distinct from f order by n.award_id, f, n.created_at;
 
   perform set_config('request.jwt.claims', '', true);
 end $$;

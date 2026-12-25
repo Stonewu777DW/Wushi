@@ -1,24 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
-import { Text } from '../../lib/Text';
+import { Text } from '../lib/Text';
 import * as ImagePicker from 'expo-image-picker';
-import { Avatar } from '../../lib/Avatar';
-import { Tap } from '../../lib/Card';
-import { useSession } from '../../lib/session';
-import { supabase } from '../../lib/supabase';
-import type { Profile } from '../../lib/types';
-import { colors, placeholder, ui } from '../../lib/ui';
-import { YahooFantasy } from '../../lib/YahooFantasy';
+import { Avatar } from '../lib/Avatar';
+import { Tap } from '../lib/Card';
+import { useSession } from '../lib/session';
+import { supabase } from '../lib/supabase';
+import type { Profile } from '../lib/types';
+import { colors, placeholder, ui } from '../lib/ui';
+import { YahooFantasy } from '../lib/YahooFantasy';
 
 const styles = StyleSheet.create({
-  // A yellow glow behind the photo: the one spot of colour on an otherwise plain form.
+  // A glow behind the photo: the one spot of colour on an otherwise plain form.
   header: {
     alignItems: 'center',
     gap: 2,
     paddingVertical: 20,
     borderRadius: 22,
-    backgroundImage: 'radial-gradient(closest-side at 50% 42%, rgba(255, 204, 0, 0.24) 0%, rgba(0, 0, 0, 0) 100%)',
+    backgroundImage: `radial-gradient(closest-side at 50% 42%, ${colors.accentDim} 0%, rgba(0, 0, 0, 0) 100%)`,
   },
   camera: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
 });

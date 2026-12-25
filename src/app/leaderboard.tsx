@@ -1,18 +1,18 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Text } from '../../lib/Text';
-import { supabase } from '../../lib/supabase';
-import { Avatar } from '../../lib/Avatar';
-import { useActiveGroup } from '../../lib/activeGroup';
-import { awardLabel, fetchAwards, fetchStandings, type Period } from '../../lib/leaderboard';
-import type { Award, FantasyTeam, Standing } from '../../lib/types';
-import { record } from '../../lib/YahooFantasy';
-import { colors, ui } from '../../lib/ui';
-import { WuCoin } from '../../lib/WuCoin';
-import { Card } from '../../lib/Card';
-import { Podium } from '../../lib/Podium';
-import { useSession } from '../../lib/session';
+import { Text } from '../lib/Text';
+import { supabase } from '../lib/supabase';
+import { Avatar } from '../lib/Avatar';
+import { useActiveGroup } from '../lib/activeGroup';
+import { awardLabel, fetchAwards, fetchStandings, type Period } from '../lib/leaderboard';
+import type { Award, FantasyTeam, Standing } from '../lib/types';
+import { record } from '../lib/YahooFantasy';
+import { colors, ui } from '../lib/ui';
+import { WuCoin } from '../lib/WuCoin';
+import { Card } from '../lib/Card';
+import { Podium } from '../lib/Podium';
+import { useSession } from '../lib/session';
 
 // Your own row stands out so you can find yourself at a glance.
 const styles = StyleSheet.create({
@@ -68,7 +68,7 @@ export default function LeaderboardScreen() {
           </Pressable>
         ))}
       </View>
-      {period !== 'all' && <Text style={ui.muted}>Net WuCoins won on bets settled this {period}.</Text>}
+      {period !== 'all' && <Text style={ui.muted}>Net coins won on bets settled this {period}.</Text>}
       {error && <Text style={ui.error}>{error}</Text>}
       {!standings && !error && <ActivityIndicator color={colors.accent} />}
       <FlatList

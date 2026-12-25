@@ -14,8 +14,8 @@ function BackButton({ canGoBack, tintColor }: { canGoBack?: boolean; tintColor?:
   const pathname = usePathname();
   if (!canGoBack && pathname === '/sign-in') return null;
   const parent = pathname.slice(0, pathname.lastIndexOf('/'));
-  // A group's own page is Home ('/'), so its feature screens go back there.
-  const target = parent === '' || /^\/group\/[^/]+$/.test(parent) ? '/' : parent;
+  // Wushi's feature screens (/group/<id>/...) go back to the Wushi tab; single-segment and lore pages to the timeline.
+  const target = /^\/group\/[^/]+$/.test(parent) ? '/wushi' : parent === '' || parent === '/lore' || parent === '/awards' ? '/' : parent;
   return (
     <HeaderBackButton
       tintColor={tintColor}
@@ -43,13 +43,26 @@ function RootStack() {
       {/* Invite links work signed in or out. */}
       <Stack.Screen name="join/[code]" options={{ title: 'Joining' }} />
       <Stack.Protected guard={!session}>
-        <Stack.Screen name="sign-in" options={{ title: 'Wushi' }} />
+        <Stack.Screen name="sign-in" options={{ title: 'Klore' }} />
       </Stack.Protected>
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="groups" options={{ title: 'Groups' }} />
         <Stack.Screen name="create" options={{ title: 'Create', presentation: 'modal' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="profile" options={{ title: 'Your profile' }} />
+        <Stack.Screen name="look" options={{ title: 'Group look' }} />
+        <Stack.Screen name="member/[id]" options={{ title: '' }} />
+        <Stack.Screen name="lore/new" options={{ title: 'Add lore' }} />
+        <Stack.Screen name="lore/[id]/index" options={{ title: '' }} />
+        <Stack.Screen name="lore/[id]/vote" options={{ title: 'Pick core memories' }} />
+        <Stack.Screen name="quotes/index" options={{ title: 'Quotes' }} />
+        <Stack.Screen name="quotes/new" options={{ title: 'Add a quote' }} />
+        <Stack.Screen name="hall/[board]" options={{ title: '' }} />
+        <Stack.Screen name="hall/entry/[id]" options={{ title: '' }} />
+        <Stack.Screen name="awards/[year]" options={{ title: 'Awards' }} />
+        <Stack.Screen name="my-bets" options={{ title: 'My bets' }} />
+        <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
         {/* Feature screens push over the tabs. Titles are set here so the header never shows the route path while a screen loads. */}
         <Stack.Screen name="group/[id]/index" options={{ headerShown: false }} />
         <Stack.Screen name="group/[id]/[sport]" options={{ title: 'Sports' }} />

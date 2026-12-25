@@ -11,7 +11,7 @@ export const inviteUrl = (code: string) => `${APP_URL}/join/${code}`;
 // Opens the share sheet. Where there is none (desktop browsers), copies the link instead.
 // Returns 'copied' so the caller can say so.
 export async function shareInvite(g: Group): Promise<'shared' | 'copied'> {
-  const message = `Join my Wushi group "${g.name}": ${inviteUrl(g.invite_code)}`;
+  const message = `Join our Klore "${g.name}": ${inviteUrl(g.invite_code)}`;
   try {
     await Share.share({ message });
     return 'shared';

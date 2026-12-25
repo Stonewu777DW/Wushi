@@ -31,5 +31,7 @@ jobs:
       - if: github.event_name == 'pull_request'
         run: |
           set -o pipefail
-          npx eas-cli@latest deploy --non-interactive --dev-domain wushi 2>&1 | tee deploy.log
+          # The Klore draft (one branch) keeps one link; other PRs get a one-off URL.
+          ALIAS=${{ github.head_ref == 'claude/project-thread-kw7v1l' && '--alias klore' || '' }}
+          npx eas-cli@latest deploy --non-interactive --dev-domain wushi $ALIAS 2>&1 | tee deploy.log
           echo "Preview: $(grep -o 'https://wushi--[a-z0-9-]*\.expo\.app' deploy.log | head -1)" >> "$GITHUB_STEP_SUMMARY"

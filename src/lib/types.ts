@@ -1,4 +1,6 @@
 // Mirrors supabase/migrations. Replace with `supabase gen types typescript` once a project exists.
+import type { GroupTheme } from './theme';
+
 export type Profile = {
   id: string;
   username: string;
@@ -14,6 +16,8 @@ export type Group = {
   starting_coins: number;
   created_by: string;
   created_at: string;
+  theme: Partial<GroupTheme>; // see theme.ts
+  icon_url: string | null;
 };
 
 export type Standing = { user_id: string; name: string; avatar_url: string | null; balance: number };

@@ -19,7 +19,7 @@ function GroupSwitcher() {
   return (
     <Link href="/groups" asChild>
       <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, maxWidth: 220 }}>
-        <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '700' }}>{group?.name ?? 'Wushi'}</Text>
+        <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '700' }}>{group?.name ?? 'Klore'}</Text>
         <Icon name="chevron-down" size={16} color={colors.accent} />
       </Pressable>
     </Link>
@@ -47,7 +47,7 @@ function TopBarRight() {
   );
 }
 
-// The center + is a raised yellow button that opens the /create sheet instead of switching tabs.
+// The center + is a raised accent button that opens the /create sheet instead of switching tabs.
 function CreateButton() {
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
@@ -78,11 +78,11 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.border },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline') }} />
-      <Tabs.Screen name="my-bets" options={{ title: 'My Bets', tabBarIcon: icon('receipt-text-outline') }} />
-      <Tabs.Screen name="add" options={{ title: 'Create', tabBarButton: () => <CreateButton /> }} />
-      <Tabs.Screen name="leaderboard" options={{ title: 'Leaderboard', tabBarIcon: icon('trophy-outline') }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('account-circle-outline') }} />
+      <Tabs.Screen name="index" options={{ title: 'Timeline', tabBarIcon: icon('timeline-outline') }} />
+      <Tabs.Screen name="wushi" options={{ title: 'Wushi', tabBarIcon: icon('poker-chip') }} />
+      <Tabs.Screen name="add" options={{ title: 'Add', tabBarButton: () => <CreateButton /> }} />
+      <Tabs.Screen name="hall" options={{ title: 'Hall of Fame', tabBarIcon: icon('crown-outline') }} />
+      <Tabs.Screen name="group" options={{ title: 'Group', tabBarIcon: icon('account-group-outline') }} />
     </Tabs>
   );
 }
