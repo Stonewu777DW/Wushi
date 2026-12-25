@@ -1,5 +1,6 @@
 // Friendly Bets API. All reads go through RLS, which hides a bet and its wagers from the bet's subject
 // until it resolves, so the subject's queries simply return nothing for it.
+import { fetchMembers } from './members';
 import { supabase } from './supabase';
 import type { BetSide, FriendlyBet, FriendlyWager } from './types';
 
@@ -23,15 +24,8 @@ export const getBet = (betId: string) =>
 export const listWagers = (betId: string) =>
   unwrap<FriendlyWager[]>(supabase.from('friendly_wagers').select('*').eq('bet_id', betId).order('created_at'));
 
-export async function listMembers(groupId: string): Promise<Member[]> {
-  const rows = await unwrap<{ user_id: string; profiles: unknown }[]>(
-    supabase.from('group_members').select('user_id, profiles(username, display_name, avatar_url)').eq('group_id', groupId),
-  );
-  return rows.map((m) => {
-    const p = m.profiles as { username: string; display_name: string | null; avatar_url: string | null };
-    return { user_id: m.user_id, name: p.display_name ?? p.username, avatar_url: p.avatar_url };
-  });
-}
+export const listMembers = async (groupId: string): Promise<Member[]> =>
+  (await fetchMembers(groupId)).map((m) => ({ user_id: m.id, name: m.name, avatar_url: m.avatar_url }));
 
 export const createBet = (args: { groupId: string; title: string; sideA: string; sideB: string; subjectId: string | null; closesAt: Date; significance: FriendlyBet['significance']; appBanks: boolean }) =>
   unwrap<FriendlyBet>(
