@@ -31,6 +31,10 @@ select pg_temp.ok((select theme ->> 'accent' = 'blue' from groups where id = pg_
 select pg_temp.ok(exists (select 1 from notices where body like '%changed the group''s look'), 'look notice');
 select pg_temp.fails('update groups set starting_coins = 5', 'permission denied');
 
+-- Nicknames: your own only.
+update group_members set nickname = 'Test' where group_id = pg_temp.id('g');
+select pg_temp.ok((select count(*) = 1 and bool_and(user_id = pg_temp.id('kim')) from group_members where nickname = 'Test'), 'only your own nickname changes');
+
 -- Lore: 3 people or nothing.
 select pg_temp.fails(format('select create_lore(%L, ''big'', ''Trip'', null, current_date - 3, current_date - 1, %L)', pg_temp.id('g'), array[pg_temp.id('jay'), pg_temp.id('kim')]), 'at least 3');
 insert into t select 'l', (create_lore(pg_temp.id('g'), 'big', 'Trip', null, current_date - 3, current_date - 1, array[pg_temp.id('jay'), pg_temp.id('kim'), pg_temp.id('lee')])).id;
@@ -91,12 +95,12 @@ select pg_temp.ok((select count(*) = 3 from award_voters(pg_temp.id('g'), 2020))
 select pg_temp.ok(advance_award_season(pg_temp.id('g'), 2020, 'revealed') = 'revealed', 'vote then reveal');
 select pg_temp.ok((select winner_id = pg_temp.id('nJay') from season_awards where id = pg_temp.id('a')), 'most votes wins');
 
--- Quotes and notices: only the person quoted is told.
+-- Quotes and notices: only the person quoted is told. now() is this transaction, so demo notices don't count.
 insert into quotes (group_id, body, said_by) values (pg_temp.id('g'), 'trust me', pg_temp.id('lee'));
 select pg_temp.act('demo_kim');
-select pg_temp.ok((select count(*) = 0 from notices where body like '%quoted you'), 'not for others');
+select pg_temp.ok((select count(*) = 0 from notices where created_at = now() and body like '%quoted you'), 'not for others');
 select pg_temp.act('demo_lee');
-select pg_temp.ok((select count(*) >= 1 from notices where body like '%quoted you'), 'for the person quoted');
+select pg_temp.ok((select count(*) >= 1 from notices where created_at = now() and body like '%quoted you'), 'for the person quoted');
 
 -- Someone outside the group sees and does nothing.
 select pg_temp.act('outsider');
