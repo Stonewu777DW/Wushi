@@ -51,7 +51,7 @@ export type HofRanking = { group_id: string; board_id: string; entry_id: string;
 
 export type AwardSeason = { group_id: string; year: number; phase: 'nominate' | 'vote' | 'revealed' };
 export type SeasonAward = { id: string; group_id: string; year: number; name: string; winner_id: string | null; created_at: string };
-export type AwardNomination = { id: string; award_id: string; group_id: string; nominated_by: string | null; name: string; member_id: string | null; lore_id: string | null; why: string | null; created_at: string };
+export type AwardNomination = { id: string; award_id: string; group_id: string; nominated_by: string | null; name: string; member_id: string | null; lore_id: string | null; photo_id: string | null; why: string | null; created_at: string };
 
 export type Notice = { id: string; group_id: string; user_id: string | null; actor_id: string | null; body: string; path: string; created_at: string };
 

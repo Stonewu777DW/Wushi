@@ -8,12 +8,14 @@ import { chipPayout, kindLabel, memberNames, ordinal, payouts } from '../../../.
 import type { EventPlayer, GolfStanding, GroupEvent } from '../../../../lib/types';
 import { colors, placeholder, ui } from '../../../../lib/ui';
 import { SubmitButton } from '../../../../lib/SubmitButton';
+import { useCoinName } from '../../../../lib/coinName';
 import { WuCoin } from '../../../../lib/WuCoin';
 
 // One line in the results list, whatever the event kind.
 type Line = { userId: string; place: number | null; detail?: string; amount: number | null };
 
 export default function EventScreen() {
+  const coin = useCoinName();
   const { id: groupId, eid } = useLocalSearchParams<{ id: string; eid: string }>();
   const me = useSession().session!.user.id;
   const [e, setE] = useState<GroupEvent | null>(null);
@@ -49,7 +51,7 @@ export default function EventScreen() {
 
   async function run(fn: string, args: object) {
     const { error } = await supabase.rpc(fn, args);
-    setError(error?.message ?? null);
+    setError(error ? coin.fixError(error.message) : null);
     setRanked([]);
     setConfirmCancel(false);
     load();

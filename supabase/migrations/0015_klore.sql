@@ -317,6 +317,7 @@ create table season_awards (
   unique (id, group_id),
   foreign key (group_id, year) references award_seasons on delete cascade
 );
+create unique index on season_awards (group_id, year, lower(name));
 
 create table award_nominations (
   id uuid primary key default gen_random_uuid(),
@@ -326,12 +327,14 @@ create table award_nominations (
   name text not null check (length(name) between 1 and 60),
   member_id uuid references profiles on delete set null, -- when the nominee is a member
   lore_id uuid, -- the proof
+  photo_id uuid references memories on delete set null, -- its picture; without one, the proof's cover
   why text check (length(why) <= 140),
   created_at timestamptz not null default now(),
   unique (id, award_id),
   foreign key (award_id, group_id) references season_awards (id, group_id) on delete cascade,
   foreign key (lore_id, group_id) references lore (id, group_id) on delete set null (lore_id)
 );
+create unique index on award_nominations (award_id, lower(name)); -- one entry per nominee, so votes never split
 alter table season_awards add foreign key (winner_id, id) references award_nominations (id, award_id) on delete set null (winner_id);
 
 create table award_votes (
@@ -356,20 +359,31 @@ begin
     select g, season_year, n from unnest(array['Core Memory of the Year', 'New Lore Character of the Year', 'Lore Location of the Year', 'Greatest Comeback']) n;
 end $$;
 
--- nominate -> vote -> revealed. The reveal fixes the winners: most votes, earliest nomination on a tie.
-create function advance_award_season(g uuid, season_year int) returns text
+-- Who has voted so far. Says who, never for whom.
+create function award_voters(g uuid, season_year int) returns table (user_id uuid)
+language sql stable security definer set search_path = public as $$
+  select distinct v.user_id from award_votes v join season_awards a on a.id = v.award_id
+  where a.group_id = g and a.year = season_year and is_member(g);
+$$;
+
+-- nominate -> vote -> revealed. next_phase is the step the caller saw on screen, so two people tapping at once
+-- can't skip one. The reveal fixes the winners: most votes, earliest nomination on a tie.
+create function advance_award_season(g uuid, season_year int, next_phase text) returns text
 language plpgsql security definer set search_path = public as $$
 declare s award_seasons;
 begin
   if not is_member(g) then raise exception 'Not a member of this group'; end if;
   select * into s from award_seasons where group_id = g and year = season_year for update;
+  if next_phase is distinct from (case s.phase when 'nominate' then 'vote' when 'vote' then 'revealed' end) then
+    raise exception 'The season already moved on';
+  end if;
   if s.phase = 'nominate' then
     if not exists (select 1 from award_nominations n join season_awards a on a.id = n.award_id where a.group_id = g and a.year = season_year) then
       raise exception 'Nominate someone first';
     end if;
     s.phase := 'vote';
-  elsif s.phase = 'vote' then
-    if (select count(distinct v.user_id) from award_votes v join season_awards a on a.id = v.award_id where a.group_id = g and a.year = season_year) < 3 then
+  else
+    if (select count(*) from award_voters(g, season_year)) < 3 then
       raise exception 'At least 3 people need to vote';
     end if;
     s.phase := 'revealed';
@@ -377,8 +391,6 @@ begin
       select n.id from award_nominations n join award_votes v on v.nomination_id = n.id
       where n.award_id = a.id group by n.id order by count(*) desc, n.created_at limit 1)
       where a.group_id = g and a.year = season_year;
-  else
-    raise exception 'This season is over';
   end if;
   update award_seasons set phase = s.phase where group_id = g and year = season_year;
   return s.phase;
@@ -597,7 +609,8 @@ create policy "untag lore" on lore_tags for delete to authenticated using (is_me
 -- Awards: categories and nominations change only while nominating, votes only while voting and never for yourself.
 revoke update on season_awards from authenticated, anon;
 create policy "add award" on season_awards for insert to authenticated with check (winner_id is null and is_member(group_id)
-  and exists (select 1 from award_seasons s where s.group_id = season_awards.group_id and s.year = season_awards.year and s.phase = 'nominate'));
+  and exists (select 1 from award_seasons s where s.group_id = season_awards.group_id and s.year = season_awards.year and s.phase = 'nominate')
+  and (select count(*) from season_awards a where a.group_id = season_awards.group_id and a.year = season_awards.year) < 8);
 create policy "remove award" on season_awards for delete to authenticated using (award_phase(id) = 'nominate');
 create policy "nominate" on award_nominations for insert to authenticated with check (nominated_by = auth.uid() and award_phase(award_id) = 'nominate');
 create policy "take back nomination" on award_nominations for delete to authenticated using (nominated_by = auth.uid() and award_phase(award_id) = 'nominate');
@@ -610,4 +623,4 @@ create policy "change award vote" on award_votes for update to authenticated usi
 create policy "own push subscriptions" on push_subscriptions for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 revoke execute on function create_lore, set_lore_people, reveal_lore, vote_progress, lore_coin_results, set_hof_picks,
-  start_award_season, advance_award_season, create_recovery_code from anon;
+  start_award_season, advance_award_season, award_voters, create_recovery_code from anon;
