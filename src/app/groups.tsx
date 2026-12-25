@@ -3,7 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Tap } from '../lib/Card';
-import { GroupBadge } from '../lib/GroupBadge';
+import { GroupIcon } from '../lib/GroupIcon';
 import { GroupForms } from '../lib/GroupForms';
 import { SubmitButton } from '../lib/SubmitButton';
 import { Text } from '../lib/Text';
@@ -33,7 +33,7 @@ export default function GroupsScreen() {
           <View key={g.id} style={[ui.card, { gap: 14 }, isActive && { borderColor: colors.accentLine, borderTopColor: colors.accentLine }]}>
             <Tap label={isActive ? `${g.name}, open now` : `Switch to ${g.name}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}
               onPress={() => { setActive(g.id); router.navigate('/'); }}>
-              <GroupBadge group={g} />
+              <GroupIcon group={g} size={48} />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '700' }}>{g.name}</Text>
                 <Text style={ui.muted}>{count ? `${count} ${count === 1 ? 'member' : 'members'}` : ' '}</Text>

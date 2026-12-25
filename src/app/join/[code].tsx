@@ -3,7 +3,7 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AvatarStack } from '../../lib/Avatar';
 import { Tap } from '../../lib/Card';
-import { GroupBadge, groupAccent } from '../../lib/GroupBadge';
+import { GroupIcon } from '../../lib/GroupIcon';
 import { LoreHeader } from '../../lib/LoreHeader';
 import { SubmitButton } from '../../lib/SubmitButton';
 import { Text } from '../../lib/Text';
@@ -11,6 +11,7 @@ import { useActiveGroup } from '../../lib/activeGroup';
 import { fetchInvite, savePendingInvite } from '../../lib/invite';
 import { useSession } from '../../lib/session';
 import { supabase } from '../../lib/supabase';
+import { ACCENTS, DEFAULT_THEME } from '../../lib/theme';
 import type { Group, InvitePreview } from '../../lib/types';
 import { colors, ui } from '../../lib/ui';
 
@@ -50,14 +51,14 @@ export default function JoinScreen() {
     );
   }
 
-  const accent = groupAccent(invite);
+  const accent = ACCENTS[invite.theme.accent ?? DEFAULT_THEME.accent];
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
       <LoreHeader title={invite.name} line={accent}>
         <Text style={ui.muted}>{invite.joined ? "You're already in this group." : "You're invited to keep the lore with them."}</Text>
       </LoreHeader>
       <View style={[ui.card, { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 8 }]}>
-        <GroupBadge group={invite} size={64} />
+        <GroupIcon group={invite} size={64} />
         <View style={{ flex: 1, gap: 8 }}>
           <AvatarStack people={invite.faces} size={32} />
           <Text style={ui.muted}>{whoIsIn(invite)}</Text>

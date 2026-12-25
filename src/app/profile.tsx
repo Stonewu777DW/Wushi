@@ -1,93 +1,113 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
-import { Text } from '../lib/Text';
-import * as ImagePicker from 'expo-image-picker';
 import { Avatar } from '../lib/Avatar';
 import { Tap } from '../lib/Card';
+import { SubmitButton } from '../lib/SubmitButton';
+import { Text } from '../lib/Text';
+import { useActiveGroup } from '../lib/activeGroup';
 import { useSession } from '../lib/session';
+import { pickSquarePhoto } from '../lib/squarePhoto';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../lib/types';
 import { colors, placeholder, ui } from '../lib/ui';
 import { RecoveryRow } from '../lib/Recovery';
 import { YahooFantasy } from '../lib/YahooFantasy';
 
-const styles = StyleSheet.create({
-  // A glow behind the photo: the one spot of colour on an otherwise plain form.
-  header: {
-    alignItems: 'center',
-    gap: 2,
-    paddingVertical: 20,
-    borderRadius: 22,
-    backgroundImage: `radial-gradient(closest-side at 50% 42%, ${colors.accentDim} 0%, rgba(0, 0, 0, 0) 100%)`,
-  },
-  camera: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
-});
-
 export default function ProfileScreen() {
-  const { session } = useSession();
-  const userId = session!.user.id;
+  const userId = useSession().session!.user.id;
+  const { group } = useActiveGroup();
+  const groupId = group?.id;
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [nickname, setNickname] = useState<string | null>(null); // null until loaded, or without a group
+  const [status, setStatus] = useState<{ text: string; failed?: boolean } | null>(null);
+  const fail = (e: { message: string }) => setStatus({ text: e.message, failed: true });
 
   useEffect(() => {
-    supabase.from('profiles').select('*').eq('id', userId).single<Profile>().then(({ data }) => setProfile(data));
+    supabase.from('profiles').select('*').eq('id', userId).single<Profile>().then(({ data, error }) => (error ? fail(error) : setProfile(data)));
   }, [userId]);
 
+  useEffect(() => {
+    if (!groupId) return;
+    supabase.from('group_members').select('nickname').eq('group_id', groupId).eq('user_id', userId).single<{ nickname: string | null }>()
+      .then(({ data, error }) => (error ? fail(error) : setNickname(data.nickname ?? '')));
+  }, [groupId, userId]);
+
+  if (!profile) {
+    return <View style={ui.screen}>{status ? <Text style={ui.error}>{status.text}</Text> : <ActivityIndicator color={colors.accent} />}</View>;
+  }
+
+  const edit = (change: Partial<Profile>) => {
+    setProfile({ ...profile, ...change });
+    setStatus(null);
+  };
+
+  // The photo saves right away; the words wait for Save.
   async function pickAvatar() {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.5 });
-    if (result.canceled) return;
-    const asset = result.assets[0];
-    const contentType = asset.mimeType ?? 'image/jpeg';
-    // New path per upload so cached old avatars don't linger.
-    const path = `${userId}/${Date.now()}.${contentType.split('/')[1]}`;
-    const body = await (await fetch(asset.uri)).arrayBuffer();
-    const { error } = await supabase.storage.from('avatars').upload(path, body, { contentType });
-    if (error) return setStatus(error.message);
-    const { data } = supabase.storage.from('avatars').getPublicUrl(path);
-    setProfile((p) => p && { ...p, avatar_url: data.publicUrl });
+    setStatus(null);
+    try {
+      const avatar_url = await pickSquarePhoto(userId);
+      if (!avatar_url) return;
+      const { error } = await supabase.from('profiles').update({ avatar_url }).eq('id', userId);
+      if (error) throw error;
+      setProfile((p) => p && { ...p, avatar_url });
+    } catch (e) {
+      fail(e as Error);
+    }
   }
 
-  async function save() {
-    if (!profile) return;
-    setSaving(true);
-    const { error } = await supabase
-      .from('profiles')
-      .update({ display_name: profile.display_name?.trim() || null, bio: profile.bio?.trim() || null, avatar_url: profile.avatar_url })
-      .eq('id', userId);
-    setSaving(false);
-    setStatus(error ? error.message : 'Saved');
+  async function save(p: Profile) {
+    const [saved, named] = await Promise.all([
+      supabase.from('profiles').update({ display_name: p.display_name?.trim() || null, bio: p.bio?.trim() || null }).eq('id', userId),
+      groupId && nickname !== null
+        ? supabase.from('group_members').update({ nickname: nickname.trim() || null }).eq('group_id', groupId).eq('user_id', userId)
+        : null,
+    ]);
+    const error = saved.error ?? named?.error;
+    if (error) return fail(error);
+    setStatus({ text: 'Saved' });
   }
-
-  if (!profile) return null;
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
-      <View style={styles.header}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 20 }} keyboardShouldPersistTaps="handled">
+      <View style={{ alignItems: 'center', gap: 10, paddingVertical: 8 }}>
         <Tap onPress={pickAvatar} label="Change photo">
-          <Avatar url={profile.avatar_url} name={profile.display_name ?? profile.username} size={104} ring={colors.accent} />
+          <Avatar url={profile.avatar_url} name={profile.display_name || profile.username} size={104} ring={colors.accent} />
           <View style={styles.camera}><Icon name="camera" size={16} color={colors.onAccent} /></View>
         </Tap>
-        <Text style={ui.title}>{profile.display_name || profile.username}</Text>
         <Text style={ui.muted}>@{profile.username}</Text>
       </View>
-      <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Display name" value={profile.display_name ?? ''}
-        onChangeText={(display_name) => setProfile({ ...profile, display_name })} maxLength={40} />
-      <TextInput style={[ui.input, { minHeight: 80 }]} placeholderTextColor={placeholder} placeholder="Bio" multiline value={profile.bio ?? ''}
-        onChangeText={(bio) => setProfile({ ...profile, bio })} maxLength={160} />
-      <Tap style={[ui.button, saving && { opacity: 0.4 }]} disabled={saving} onPress={save}>
-        <Text style={ui.buttonText}>Save</Text>
-      </Tap>
-      {status && <Text style={ui.muted}>{status}</Text>}
-      <Tap href="/groups" style={ui.buttonOutline}>
-        <Text style={ui.buttonOutlineText}>Your groups</Text>
-      </Tap>
-      <YahooFantasy userId={userId} />
+
+      <View style={styles.field}>
+        <Text style={styles.label}>Name</Text>
+        <TextInput style={ui.input} accessibilityLabel="Name" placeholderTextColor={placeholder} placeholder={profile.username} maxLength={40}
+          value={profile.display_name ?? ''} onChangeText={(display_name) => edit({ display_name })} />
+      </View>
+      {group && nickname !== null && (
+        <View style={styles.field}>
+          <Text style={styles.label}>Nickname in {group.name}</Text>
+          <TextInput style={ui.input} accessibilityLabel="Nickname" placeholderTextColor={placeholder} placeholder="What this group calls you" maxLength={24}
+            value={nickname} onChangeText={(text) => { setNickname(text); setStatus(null); }} />
+        </View>
+      )}
+      <View style={styles.field}>
+        <Text style={styles.label}>Bio</Text>
+        <TextInput style={[ui.input, { minHeight: 80 }]} accessibilityLabel="Bio" placeholderTextColor={placeholder} placeholder="One line about you" multiline maxLength={160}
+          value={profile.bio ?? ''} onChangeText={(bio) => edit({ bio })} />
+      </View>
+      <SubmitButton label="Save" onPress={() => save(profile)} />
+      {status && <Text style={[status.failed ? ui.error : ui.muted, { textAlign: 'center' }]}>{status.text}</Text>}
+
+      <View style={styles.rest}><YahooFantasy userId={userId} /></View>
       <RecoveryRow />
-      <Pressable onPress={() => supabase.auth.signOut()}>
-        <Text style={ui.muted}>Sign out</Text>
-      </Pressable>
+      <SubmitButton variant="outline" label="Sign out" onPress={() => supabase.auth.signOut()} />
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  camera: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  field: { gap: 8 },
+  label: { fontWeight: '700' },
+  rest: { borderTopWidth: 1, borderColor: colors.border, paddingTop: 20 },
+});
