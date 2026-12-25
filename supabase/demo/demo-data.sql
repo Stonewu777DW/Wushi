@@ -430,6 +430,11 @@ begin
     (roast, g, lee, 'words', 'Three flights of stairs. The couch did not fit. It lived in the hallway for a month.');
   insert into lore_fires (lore_id, group_id, user_id) values (baseball, g, jay), (baseball, g, kim), (baseball, g, lee), (arcade, g, kim), (karaoke, g, mx);
 
+  -- Group and member pages: bios, one nickname, and file sizes so the storage meter has something to show.
+  update profiles p set bio = b from (values (jay, 'Holds the keys. Usually.'), (kim, 'Takes the photos'), (lee, 'It is always my birthday'), (mx, 'Knows a shortcut')) v(id, b) where p.id = v.id;
+  update group_members set nickname = 'Kimbo' where group_id = g and user_id = kim;
+  update memories set bytes = 28000000 where group_id = g and kind = 'photo';
+
   -- Voting: the trip has been revealed. On the cabin the four friends are done and every real account still has to swipe.
   insert into memory_votes (memory_id, lore_id, user_id, keep)
     select m.id, m.lore_id, f, not (m.caption = 'We made it' and f <> jay) and not (m.caption = 'Home for the weekend' and f = mx)
