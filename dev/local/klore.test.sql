@@ -68,19 +68,27 @@ select set_hof_picks(pg_temp.id('b'), array[pg_temp.id('eB'), pg_temp.id('eA')])
 select set_hof_picks(pg_temp.id('b'), array[pg_temp.id('eA'), pg_temp.id('eB')]) \g /dev/null
 select pg_temp.ok((select points = 5 from hof_rankings where entry_id = pg_temp.id('eA')), 'first place is 5 points');
 
--- Awards: phases, no voting for yourself, winner fixed at the reveal.
+-- Awards: phases, 8 categories at most, no voting for yourself, winner fixed at the reveal.
 select start_award_season(pg_temp.id('g'), 2020) \g /dev/null
 insert into t select 'a', id from season_awards where year = 2020 and name = 'Greatest Comeback' and group_id = pg_temp.id('g');
 insert into award_nominations (award_id, group_id, name, member_id) values (pg_temp.id('a'), pg_temp.id('g'), 'Lee', pg_temp.id('lee')), (pg_temp.id('a'), pg_temp.id('g'), 'Jay', pg_temp.id('jay'));
+select pg_temp.fails(format('insert into award_nominations (award_id, group_id, name) values (%L, %L, ''lee'')', pg_temp.id('a'), pg_temp.id('g')), 'duplicate key');
+insert into season_awards (group_id, year, name) select pg_temp.id('g'), 2020, 'Extra ' || i from generate_series(1, 4) i;
+select pg_temp.fails(format('insert into season_awards (group_id, year, name) values (%L, 2020, ''Ninth'')', pg_temp.id('g')), 'row-level security');
+delete from season_awards where year = 2020 and name = 'Extra 4' and group_id = pg_temp.id('g');
+select pg_temp.fails(format('insert into season_awards (group_id, year, name) values (%L, 2020, ''extra 1'')', pg_temp.id('g')), 'duplicate key');
 insert into t select 'n' || name, id from award_nominations where award_id = pg_temp.id('a');
 select pg_temp.fails(format('insert into award_votes (award_id, nomination_id) values (%L, %L)', pg_temp.id('a'), pg_temp.id('nJay')), 'row-level security');
-select pg_temp.ok(advance_award_season(pg_temp.id('g'), 2020) = 'vote', 'nominate then vote');
+select pg_temp.ok(advance_award_season(pg_temp.id('g'), 2020, 'vote') = 'vote', 'nominate then vote');
+select pg_temp.fails(format('select advance_award_season(%L, 2020, ''vote'')', pg_temp.id('g')), 'already moved on');
 select pg_temp.fails(format('insert into award_votes (award_id, nomination_id) values (%L, %L)', pg_temp.id('a'), pg_temp.id('nLee')), 'row-level security');
 insert into award_votes (award_id, nomination_id) values (pg_temp.id('a'), pg_temp.id('nJay'));
-select pg_temp.fails(format('select advance_award_season(%L, 2020)', pg_temp.id('g')), 'At least 3');
+select pg_temp.fails(format('select advance_award_season(%L, 2020, ''revealed'')', pg_temp.id('g')), 'At least 3');
 select pg_temp.act('demo_kim'); insert into award_votes (award_id, nomination_id) values (pg_temp.id('a'), pg_temp.id('nJay'));
 select pg_temp.act('demo_max'); insert into award_votes (award_id, nomination_id) values (pg_temp.id('a'), pg_temp.id('nLee'));
-select pg_temp.ok(advance_award_season(pg_temp.id('g'), 2020) = 'revealed', 'vote then reveal');
+select pg_temp.ok((select count(*) = 1 from award_votes where award_id = pg_temp.id('a')), 'award votes are secret');
+select pg_temp.ok((select count(*) = 3 from award_voters(pg_temp.id('g'), 2020)), 'everyone sees who voted');
+select pg_temp.ok(advance_award_season(pg_temp.id('g'), 2020, 'revealed') = 'revealed', 'vote then reveal');
 select pg_temp.ok((select winner_id = pg_temp.id('nJay') from season_awards where id = pg_temp.id('a')), 'most votes wins');
 
 -- Quotes and notices: only the person quoted is told.
@@ -95,6 +103,7 @@ select pg_temp.act('outsider');
 select pg_temp.ok((select count(*) = 0 from lore) and (select count(*) = 0 from memories) and (select count(*) = 0 from quotes)
   and (select count(*) = 0 from notices) and (select count(*) = 0 from hof_entries) and (select count(*) = 0 from groups), 'outsider reads nothing');
 select pg_temp.ok((select count(*) = 0 from vote_progress(pg_temp.id('l'))), 'outsider sees no progress');
+select pg_temp.ok((select count(*) = 0 from award_voters(pg_temp.id('g'), 2020)), 'outsider sees no award voters');
 select pg_temp.fails(format('insert into quotes (group_id, body) values (%L, ''hi'')', pg_temp.id('g')), 'row-level security');
 select pg_temp.fails(format('insert into storage.objects (bucket_id, name) values (''lore'', ''%s/%s/x.jpg'')', pg_temp.id('g'), pg_temp.id('lee')), 'row-level security');
 

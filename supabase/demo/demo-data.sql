@@ -477,10 +477,11 @@ begin
       ('Lore Location of the Year', 'The hallway', null, roast, 'Home of the couch'),
       ('Greatest Comeback', 'Lee', lee, null, 'Dead last in May, champion by fall')) v(award, name, member, proof, why)
       on v.award = a.name where a.group_id = g and a.year = yr - 1;
-  perform advance_award_season(g, yr - 1);
+  perform advance_award_season(g, yr - 1, 'vote');
   insert into award_votes (award_id, nomination_id, user_id) select n.award_id, n.id, f from award_nominations n, unnest(array[jay, kim, mx]) f where n.group_id = g;
-  perform advance_award_season(g, yr - 1);
+  perform advance_award_season(g, yr - 1, 'revealed');
   perform start_award_season(g, yr);
+  insert into season_awards (group_id, year, name) values (g, yr, 'Worst Decision');
   insert into award_nominations (award_id, group_id, nominated_by, name, member_id, lore_id, why, created_at)
     select a.id, g, v.by_user, v.name, v.member, v.proof, v.why, now() + v.n * interval '1 second' from season_awards a join (values
       (1, 'Core Memory of the Year', kim, 'Neon City Trip', null::uuid, trip, 'The dinosaur. The burritos.'),
@@ -490,9 +491,15 @@ begin
       (5, 'Lore Location of the Year', jay, 'Dinosaur gas station', null, trip, 'Best burrito of the trip'),
       (6, 'Lore Location of the Year', kim, 'The cabin', null, cabin, 'No signal, all lore'),
       (7, 'Greatest Comeback', kim, 'Max', mx, trip, 'Found the hotel in the end'),
-      (8, 'Greatest Comeback', lee, 'Jay', jay, cabin, 'Got the keys out. Then again.')) v(n, award, by_user, name, member, proof, why)
+      (8, 'Greatest Comeback', lee, 'Jay', jay, cabin, 'Got the keys out. Then again.'),
+      (9, 'Worst Decision', lee, '$40 for one bear', null, arcade, 'It was not even a big bear'),
+      (10, 'Worst Decision', kim, 'Trusting Max with the map', null, trip, 'Three hours. Wrong state.')) v(n, award, by_user, name, member, proof, why)
       on v.award = a.name where a.group_id = g and a.year = yr;
-  perform advance_award_season(g, yr);
+  update award_nominations n set photo_id = m.id from memories m join (values
+    ('Neon City Trip', 'trip'), ('Max', 'pizza'), ('Dinosaur gas station', 'road'), ('The dealer', 'cards'), ('Trusting Max with the map', 'road'),
+    ('Jay', 'pancakes'), ('$40 for one bear', 'claw')) v(nominee, picture) on m.path = 'demo/' || v.picture || '.svg'
+    where n.group_id = g and n.name = v.nominee and m.lore_id = n.lore_id;
+  perform advance_award_season(g, yr, 'vote');
   insert into award_votes (award_id, nomination_id, user_id)
     select distinct on (n.award_id, f) n.award_id, n.id, f from award_nominations n join season_awards a on a.id = n.award_id, unnest(array[jay, kim, lee]) f
     where a.group_id = g and a.year = yr and n.member_id is distinct from f order by n.award_id, f, n.created_at;
