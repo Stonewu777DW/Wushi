@@ -86,9 +86,9 @@ select pg_temp.ok((select winner_id = pg_temp.id('nJay') from season_awards wher
 -- Quotes and notices: only the person quoted is told.
 insert into quotes (group_id, body, said_by) values (pg_temp.id('g'), 'trust me', pg_temp.id('lee'));
 select pg_temp.act('demo_kim');
-select pg_temp.ok((select count(*) = 0 from notices where body like '%quoted you'), 'not for others');
+select pg_temp.ok((select count(*) = 0 from notices where group_id = pg_temp.id('g') and body like '%quoted you'), 'not for others');
 select pg_temp.act('demo_lee');
-select pg_temp.ok((select count(*) >= 1 from notices where body like '%quoted you'), 'for the person quoted');
+select pg_temp.ok((select count(*) >= 1 from notices where group_id = pg_temp.id('g') and body like '%quoted you'), 'for the person quoted');
 
 -- Someone outside the group sees and does nothing.
 select pg_temp.act('outsider');
