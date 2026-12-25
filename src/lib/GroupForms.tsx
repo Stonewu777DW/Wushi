@@ -1,48 +1,45 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import { router } from 'expo-router';
+import { SubmitButton } from './SubmitButton';
 import { Text } from './Text';
-import { supabase } from './supabase';
 import { useActiveGroup } from './activeGroup';
+import { parseInvite } from './invite';
+import { supabase } from './supabase';
 import type { Group } from './types';
-import { colors, placeholder, ui } from './ui';
+import { placeholder, ui } from './ui';
 
-// Create a group or join one by invite code; either way it becomes the active group and Home opens.
+// Join a group by invite (its preview opens first), or start one: it becomes the active group and Groups opens, to invite friends.
 export function GroupForms() {
   const { setActive, reload } = useActiveGroup();
-  const [newName, setNewName] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [invite, setInvite] = useState('');
+  const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  async function call(fn: 'create_group' | 'join_group', args: Record<string, string>) {
-    setBusy(true);
-    const { data, error } = await supabase.rpc(fn, args).single<Group>();
-    if (error) {
-      setBusy(false);
-      return setError(error.message);
-    }
+  async function create() {
+    const { data, error } = await supabase.rpc('create_group', { group_name: name.trim() }).single<Group>();
+    if (error) return setError(error.message);
+    setError(null);
+    setName('');
     setActive(data.id);
     await reload();
-    setBusy(false);
-    setNewName('');
-    setInviteCode('');
-    setError(null);
-    router.navigate('/');
+    router.navigate('/groups');
   }
 
   return (
-    <View style={{ gap: 12 }}>
-      <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="New group name" value={newName} onChangeText={setNewName} />
-      <Pressable style={ui.button} disabled={busy || !newName.trim()} onPress={() => call('create_group', { group_name: newName.trim() })}>
-        <Text style={ui.buttonText}>Create group</Text>
-      </Pressable>
-      <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Invite code" autoCapitalize="characters" value={inviteCode} onChangeText={setInviteCode} />
-      <Pressable style={ui.buttonOutline} disabled={busy || !inviteCode.trim()} onPress={() => call('join_group', { code: inviteCode.trim() })}>
-        <Text style={ui.buttonOutlineText}>Join group</Text>
-      </Pressable>
-      {busy && <ActivityIndicator color={colors.accent} />}
-      {error && <Text style={ui.error}>{error}</Text>}
+    <View style={{ gap: 28 }}>
+      <View style={{ gap: 10 }}>
+        <Text style={ui.heading}>Got an invite?</Text>
+        <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Paste the link or code" autoCapitalize="none" autoCorrect={false}
+          value={invite} onChangeText={setInvite} />
+        <SubmitButton label="See the group" disabled={!invite.trim()} onPress={async () => router.push(`/join/${encodeURIComponent(parseInvite(invite))}`)} />
+      </View>
+      <View style={{ gap: 10 }}>
+        <Text style={ui.heading}>Start a group</Text>
+        <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Group name" maxLength={40} value={name} onChangeText={setName} />
+        <SubmitButton variant="outline" label="Create group" disabled={!name.trim()} onPress={create} />
+        {error && <Text style={ui.error}>{error}</Text>}
+      </View>
     </View>
   );
 }

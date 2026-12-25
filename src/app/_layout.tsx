@@ -1,9 +1,7 @@
 import { router, Stack, ThemeProvider, usePathname } from 'expo-router';
 import { HeaderBackButton } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
 import { View, type ColorValue } from 'react-native';
-import { takePendingInvite } from '../lib/invite';
 import { ActiveGroupProvider } from '../lib/activeGroup';
 import { usePushSetup } from '../lib/push';
 import { SessionProvider, useSession } from '../lib/session';
@@ -13,10 +11,9 @@ import { colors, navTheme } from '../lib/ui';
 // home-screen app reopening): those have no history, so go to the parent route instead.
 function BackButton({ canGoBack, tintColor }: { canGoBack?: boolean; tintColor?: ColorValue }) {
   const pathname = usePathname();
-  if (!canGoBack && pathname === '/sign-in') return null;
   const parent = pathname.slice(0, pathname.lastIndexOf('/'));
   // Wushi's feature screens (/group/<id>/...) go back to the Wushi tab; single-segment and lore pages to the timeline.
-  const target = /^\/group\/[^/]+$/.test(parent) ? '/wushi' : parent === '' || parent === '/lore' || parent === '/awards' ? '/' : parent;
+  const target = /^\/group\/[^/]+$/.test(parent) ? '/wushi' : parent === '' || parent === '/lore' || parent === '/awards' || parent === '/join' ? '/' : parent;
   return (
     <HeaderBackButton
       tintColor={tintColor}
@@ -28,10 +25,6 @@ function BackButton({ canGoBack, tintColor }: { canGoBack?: boolean; tintColor?:
 
 function RootStack() {
   const { session, loading } = useSession();
-  // Finish an invite opened before signing in.
-  useEffect(() => {
-    if (session) void takePendingInvite().then((code) => code && router.replace(`/join/${code}`));
-  }, [session]);
   usePushSetup(session?.user.id, loading);
   if (loading) return null;
 
@@ -43,9 +36,9 @@ function RootStack() {
       }}
     >
       {/* Invite links work signed in or out. */}
-      <Stack.Screen name="join/[code]" options={{ title: 'Joining' }} />
+      <Stack.Screen name="join/[code]" options={{ title: 'Invite' }} />
       <Stack.Protected guard={!session}>
-        <Stack.Screen name="sign-in" options={{ title: 'Klore' }} />
+        <Stack.Screen name="sign-in" options={{ title: 'Klore', headerShown: false }} />
       </Stack.Protected>
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -53,6 +46,7 @@ function RootStack() {
         <Stack.Screen name="create" options={{ title: 'Create', presentation: 'modal' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="profile" options={{ title: 'Your profile' }} />
+        <Stack.Screen name="recovery" options={{ title: 'Recovery code' }} />
         <Stack.Screen name="look" options={{ title: 'Group look' }} />
         <Stack.Screen name="member/[id]" options={{ title: '' }} />
         <Stack.Screen name="lore/new" options={{ title: 'Add lore' }} />

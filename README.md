@@ -29,7 +29,9 @@ The web build is an installable app (no app store): `public/manifest.json` + `pu
 
 ### Reset a password
 
-There is no email, so there is no self-serve reset. In the Supabase SQL editor, replace both values and run:
+Accounts have no email. Each one has a recovery code instead, shown once after sign up; "Forgot password?" on the sign-in screen takes it and gives a new one. Signed-in people can make a new code from their profile.
+
+For someone who lost the code too: in the Supabase SQL editor, replace both values and run:
 
 ```sql
 update auth.users

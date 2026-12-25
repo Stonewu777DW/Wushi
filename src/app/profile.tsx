@@ -11,6 +11,7 @@ import { pickSquarePhoto } from '../lib/squarePhoto';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../lib/types';
 import { colors, placeholder, ui } from '../lib/ui';
+import { RecoveryRow } from '../lib/Recovery';
 import { YahooFantasy } from '../lib/YahooFantasy';
 
 export default function ProfileScreen() {
@@ -98,6 +99,7 @@ export default function ProfileScreen() {
       {status && <Text style={[status.failed ? ui.error : ui.muted, { textAlign: 'center' }]}>{status.text}</Text>}
 
       <View style={styles.rest}><YahooFantasy userId={userId} /></View>
+      <RecoveryRow />
       <SubmitButton variant="outline" label="Sign out" onPress={() => supabase.auth.signOut()} />
     </ScrollView>
   );

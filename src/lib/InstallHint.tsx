@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from './Text';
 import { colors, ui } from './ui';
 
@@ -33,13 +34,26 @@ export function InstallHint() {
   }
 
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (!ios && !/Android/.test(navigator.userAgent)) return null; // a computer has no home screen
+  const steps: { icon: keyof typeof Icon.glyphMap; text: string }[] = ios
+    ? [
+        { icon: 'export-variant', text: 'In Safari, tap Share' },
+        { icon: 'plus-box-outline', text: 'Tap "Add to Home Screen"' },
+        { icon: 'login', text: 'Open Klore from there and sign in once more' }, // Safari logins don't carry over
+      ]
+    : [
+        { icon: 'dots-vertical', text: 'Open the browser menu' },
+        { icon: 'cellphone-arrow-down', text: 'Tap "Install app" or "Add to Home screen"' },
+      ];
   return (
-    <View style={{ padding: 12, borderRadius: 8, backgroundColor: colors.surface }}>
-      <Text style={ui.muted}>
-        {ios
-          ? 'Get the app: tap Share, then "Add to Home Screen". Then open Klore from the home screen and sign in there (Safari logins don\'t carry over).'
-          : 'Get the app: open your browser menu, then "Install app" or "Add to Home screen".'}
-      </Text>
+    <View style={ui.card}>
+      <Text style={{ fontWeight: '700' }}>Put Klore on your home screen</Text>
+      {steps.map((s) => (
+        <View key={s.icon} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Icon name={s.icon} size={18} color={colors.muted} />
+          <Text style={[ui.muted, { flex: 1 }]}>{s.text}</Text>
+        </View>
+      ))}
     </View>
   );
 }

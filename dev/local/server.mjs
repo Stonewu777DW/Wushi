@@ -30,14 +30,14 @@ function auth(req, url, body) {
     try {
       sql(`insert into auth.users (email, encrypted_password, raw_user_meta_data) values (:'email', extensions.crypt(:'pw', extensions.gen_salt('bf', 4)), :'meta')`,
         { email: data.email, pw: data.password, meta: JSON.stringify(data.data ?? {}) });
-    } catch { return [422, { code: 'user_already_exists', msg: 'User already registered' }]; }
+    } catch { return [422, { error_code: 'user_already_exists', msg: 'User already registered' }]; }
     return [200, session(userJson(`email = :'email'`, { email: data.email }))];
   }
   if (url.pathname === '/auth/v1/token') {
     const user = url.searchParams.get('grant_type') === 'refresh_token'
       ? userJson(`id = :'id'`, { id: data.refresh_token })
       : userJson(`email = :'email' and encrypted_password = extensions.crypt(:'pw', encrypted_password)`, { email: data.email, pw: data.password });
-    return user ? [200, session(user)] : [400, { code: 'invalid_credentials', msg: 'Invalid login credentials' }];
+    return user ? [200, session(user)] : [400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' }];
   }
   if (url.pathname === '/auth/v1/user') {
     if (req.method === 'PUT' && data.password) sql(`update auth.users set encrypted_password = extensions.crypt(:'pw', extensions.gen_salt('bf', 4)) where id = :'id'`, { pw: data.password, id: sub(req) });

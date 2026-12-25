@@ -1,62 +1,100 @@
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
-import { Text } from '../lib/Text';
-import { supabase } from '../lib/supabase';
+import { ScrollView, TextInput, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Tap } from '../lib/Card';
 import { InstallHint } from '../lib/InstallHint';
-import { placeholder, ui } from '../lib/ui';
-import { WuCoin } from '../lib/WuCoin';
+import { LoreHeader } from '../lib/LoreHeader';
+import { PasswordInput } from '../lib/PasswordInput';
+import { RecoveryCode } from '../lib/Recovery';
+import { SubmitButton } from '../lib/SubmitButton';
+import { Text } from '../lib/Text';
+import { accountProblem, signIn, signUp } from '../lib/account';
+import { supabase } from '../lib/supabase';
+import { colors, placeholder, ui } from '../lib/ui';
 
-// Username + password only. Supabase Auth needs an email, so each username maps to an
-// address nobody receives mail at. "Confirm email" is off, so no email is ever sent.
-const loginEmail = (username: string) => `${username.toLowerCase()}@users.wushi.app`;
-const USERNAME = /^[a-zA-Z0-9_]{3,20}$/;
+type Mode = 'in' | 'up' | 'forgot';
 
+const COPY: Record<Mode, { title: string; hint: string; submit: string }> = {
+  in: { title: 'Klore', hint: "Your group's lore, kept in one place.", submit: 'Sign in' },
+  up: { title: 'Create your account', hint: 'Just a username and a password. No email.', submit: 'Create account' },
+  forgot: { title: 'Reset your password', hint: 'Use the recovery code you saved when you signed up.', submit: 'Set new password' },
+};
+
+// ?mode=up opens on sign up, for a friend coming from an invite.
 export default function SignIn() {
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const [mode, setMode] = useState<Mode>(params.mode === 'up' ? 'up' : 'in');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [nextCode, setNextCode] = useState<string | null>(null); // after a reset, before signing in
   const [error, setError] = useState<string | null>(null);
+  const copy = COPY[mode];
+  const { top } = useSafeAreaInsets();
 
-  function check() {
-    if (!USERNAME.test(username.trim())) return 'Username: 3 to 20 letters, numbers or underscores.';
-    if (password.length < 6) return 'Password: at least 6 characters.';
-    return null;
+  function go(to: Mode) {
+    setMode(to);
+    setPassword('');
+    setError(null);
   }
 
-  async function signIn() {
-    const problem = check();
+  async function submit() {
+    const problem = accountProblem(username, password);
     if (problem) return setError(problem);
-    const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(username.trim()), password });
-    setError(error ? 'Wrong username or password.' : null);
+    if (mode === 'in') return setError(await signIn(username, password));
+    if (mode === 'up') return setError(await signUp(username, password));
+    const { data, error } = await supabase.rpc('reset_password', { for_username: username, code, new_password: password });
+    setError(error?.message ?? null);
+    if (data) setNextCode(data);
   }
 
-  async function signUp() {
-    const problem = check();
-    if (problem) return setError(problem);
-    const name = username.trim();
-    // A database trigger creates the profile from this username.
-    const { error } = await supabase.auth.signUp({ email: loginEmail(name), password, options: { data: { username: name } } });
-    setError(error ? (error.code === 'user_already_exists' ? 'That username is taken.' : error.message) : null);
+  if (nextCode) {
+    return (
+      <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, paddingTop: 16 + top, gap: 16 }}>
+        <LoreHeader title="Password changed">
+          <Text style={ui.muted}>Your old recovery code is used up. This is your new one.</Text>
+        </LoreHeader>
+        <RecoveryCode code={nextCode} />
+        <SubmitButton label="I saved it, sign me in" onPress={async () => setError(await signIn(username, password))} />
+        {error && <Text style={ui.error}>{error}</Text>}
+      </ScrollView>
+    );
   }
 
   return (
-    <View style={ui.screen}>
-      <View style={{ alignItems: 'center', gap: 8, marginVertical: 24 }}>
-        <WuCoin size={72} />
-        <Text style={[ui.title, { fontSize: 32 }]}>Klore</Text>
-      </View>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, paddingTop: 16 + top, gap: 12 }} keyboardShouldPersistTaps="handled">
+      <LoreHeader title={copy.title}><Text style={ui.muted}>{copy.hint}</Text></LoreHeader>
       <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Username" autoCapitalize="none" autoCorrect={false}
-        value={username} onChangeText={setUsername} />
-      <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Password (6+ characters)" secureTextEntry
-        value={password} onChangeText={setPassword} />
-      <Pressable style={ui.button} onPress={signIn}>
-        <Text style={ui.buttonText}>Sign in</Text>
-      </Pressable>
-      <Pressable onPress={signUp}>
-        <Text style={[ui.link, { textAlign: 'center' }]}>New here? Create account</Text>
-      </Pressable>
+        autoComplete="username" maxLength={20} value={username} onChangeText={setUsername} />
+      {mode === 'forgot' && (
+        <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Recovery code" autoCapitalize="characters" autoCorrect={false}
+          autoComplete="off" value={code} onChangeText={setCode} />
+      )}
+      <PasswordInput
+        key={mode}
+        placeholder={mode === 'in' ? 'Password' : mode === 'up' ? 'Password (6+ characters)' : 'New password (6+ characters)'}
+        autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
+        value={password}
+        onChangeText={setPassword}
+        onSubmitEditing={submit}
+      />
       {error && <Text style={ui.error}>{error}</Text>}
-      <Text style={[ui.muted, { textAlign: 'center' }]}>Forgot password? Ask Stone to reset it.</Text>
-      <InstallHint />
-    </View>
+      <SubmitButton label={copy.submit} disabled={!username.trim() || !password || (mode === 'forgot' && !code.trim())} onPress={submit} />
+      {mode === 'in' && <TextLink label="Forgot password?" onPress={() => go('forgot')} />}
+      {mode === 'forgot' && <Text style={[ui.muted, { textAlign: 'center' }]}>No code? Ask Stone to reset it.</Text>}
+      <View style={{ borderTopWidth: 1, borderColor: colors.border, marginTop: 8, paddingTop: 20, gap: 12 }}>
+        {mode === 'in' ? (
+          <Tap style={ui.buttonOutline} onPress={() => go('up')}><Text style={ui.buttonOutlineText}>Create an account</Text></Tap>
+        ) : (
+          <TextLink label={mode === 'up' ? 'I already have an account' : 'Back to sign in'} onPress={() => go('in')} />
+        )}
+        <InstallHint />
+      </View>
+    </ScrollView>
   );
+}
+
+function TextLink({ label, onPress }: { label: string; onPress: () => void }) {
+  return <Tap onPress={onPress} style={{ paddingVertical: 10, alignItems: 'center' }}><Text style={ui.link}>{label}</Text></Tap>;
 }

@@ -161,7 +161,7 @@ function Swipe({ lore, memories, at, votes, unsaved, onVote, onUndo }: {
   const earlier = votes[memories[at].id]; // set when you come back to a memory
   const hint =
     earlier !== undefined ? `You ${earlier ? 'kept' : 'skipped'} this one. Swipe again to keep or change that.`
-    : `${memories.length > keeps ? `The ${keeps} most kept become core memories.` : 'Anything someone keeps becomes a core memory.'} Votes are secret until the reveal.`;
+    : `${memories.length > keeps ? `The ${keeps} most kept become core memories.` : 'What at least half of you keep becomes a core memory.'} Votes are secret until the reveal.`;
   return (
     <View style={styles.swipe}>
       <View style={styles.head}>

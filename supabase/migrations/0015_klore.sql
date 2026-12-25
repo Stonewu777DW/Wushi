@@ -177,7 +177,7 @@ language sql stable security definer set search_path = public as $$
   where p.lore_id = l and is_member(p.group_id);
 $$;
 
--- Keeps the top memories: 3 for a one-day event, 10 for a trip. Needs 3 people done, so one busy friend can't block it.
+-- Keeps the top memories that at least half the voters kept: up to 3 for a one-day event, 10 for a trip. Needs 3 people done, so one busy friend can't block it.
 create function reveal_lore(l uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare e lore; best uuid;
@@ -193,7 +193,7 @@ begin
     from memories m join memory_votes v on v.memory_id = m.id
     where m.lore_id = l
     group by m.id
-    having bool_or(v.keep)
+    having count(*) filter (where v.keep) * 2 >= count(*)
   )
   update memories set core = true from ranked
     where memories.id = ranked.id and place <= case when e.starts_on = e.ends_on then 3 else 10 end;
@@ -644,6 +644,12 @@ begin
   return new_recovery_code(auth.uid());
 end $$;
 
+-- When the caller's current code was made; null means they have none (accounts from before Klore).
+create function recovery_code_made() returns timestamptz
+language sql stable security definer set search_path = public as $$
+  select created_at from recovery_codes where user_id = auth.uid();
+$$;
+
 -- Called signed out. Returns the next recovery code. The code is 64 random bits, so it can't be guessed.
 create function reset_password(for_username text, code text, new_password text) returns text
 language plpgsql security definer set search_path = public as $$
@@ -657,6 +663,21 @@ begin
   update auth.users set encrypted_password = extensions.crypt(new_password, extensions.gen_salt('bf')) where id = u;
   return new_recovery_code(u);
 end $$;
+
+-- ---------------------------------------------------------------- Invites
+
+-- What an invite link opens, shown before joining and also signed out. Whoever holds the code could join and see all
+-- of this anyway. No row: the code is wrong.
+create function preview_invite(code text) returns table (name text, theme jsonb, icon_url text, member_count int, faces jsonb, joined boolean)
+language sql stable security definer set search_path = public as $$
+  select g.name, g.theme, g.icon_url,
+    (select count(*)::int from group_members where group_id = g.id),
+    (select coalesce(jsonb_agg(jsonb_build_object('name', member_name(g.id, f.user_id), 'url', f.avatar_url)), '[]')
+      from (select m.user_id, p.avatar_url from group_members m join profiles p on p.id = m.user_id
+        where m.group_id = g.id order by m.joined_at, p.username limit 4) f),
+    is_member(g.id)
+  from groups g where g.invite_code = upper(trim(code));
+$$;
 
 -- ---------------------------------------------------------------- Files
 
@@ -764,4 +785,5 @@ create policy "change award vote" on award_votes for update to authenticated usi
 create policy "own push subscriptions" on push_subscriptions for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 revoke execute on function create_lore, set_lore_people, reveal_lore, vote_progress, lore_coin_results, set_hof_picks,
-  start_award_season, advance_award_season, award_voters, create_recovery_code, save_push_subscription from anon;
+  start_award_season, advance_award_season, award_voters, create_recovery_code, recovery_code_made, member_name,
+  save_push_subscription from public, anon;

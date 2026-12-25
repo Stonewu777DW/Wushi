@@ -62,6 +62,14 @@ insert into memory_votes (memory_id, lore_id, keep) select id, lore_id, caption 
 select reveal_lore(pg_temp.id('l')) \g /dev/null
 select pg_temp.ok((select count(*) = 10 from memories where lore_id = pg_temp.id('l') and core), 'trip keeps 10');
 select pg_temp.ok((select not bool_or(core) from memories where id in (pg_temp.id('m1'), pg_temp.id('m2'))), 'least kept are dropped');
+insert into t select 'l2', (create_lore(pg_temp.id('g'), 'big', 'Day', null, current_date, current_date, array[pg_temp.id('jay'), pg_temp.id('kim'), pg_temp.id('lee')])).id;
+insert into memories (lore_id, group_id, kind, caption) values (pg_temp.id('l2'), pg_temp.id('g'), 'words', 'loved'), (pg_temp.id('l2'), pg_temp.id('g'), 'words', 'meh');
+insert into memory_votes (memory_id, lore_id, keep) select id, lore_id, true from memories where lore_id = pg_temp.id('l2');
+select pg_temp.act('demo_kim'); insert into memory_votes (memory_id, lore_id, keep) select id, lore_id, caption = 'loved' from memories where lore_id = pg_temp.id('l2');
+select pg_temp.act('demo_jay'); insert into memory_votes (memory_id, lore_id, keep) select id, lore_id, caption = 'loved' from memories where lore_id = pg_temp.id('l2');
+select reveal_lore(pg_temp.id('l2')) \g /dev/null
+select pg_temp.ok((select array_agg(caption) = array['loved'] from memories where lore_id = pg_temp.id('l2') and core), 'fewer than half keeping it is not core');
+select pg_temp.act('demo_lee');
 select pg_temp.fails(format('select reveal_lore(%L)', pg_temp.id('l')), 'not open');
 
 -- Hall of Fame: default boards, 5 points for first place.
@@ -173,13 +181,23 @@ select pg_temp.fails(format('insert into storage.objects (bucket_id, name) value
 
 -- Recovery code: works signed out, once.
 select pg_temp.act('demo_lee');
+select pg_temp.ok(recovery_code_made() is null, 'no recovery code yet');
 select create_recovery_code() as code \gset
+select pg_temp.ok(recovery_code_made() is not null, 'recovery code made');
 set local role anon;
+select pg_temp.fails('select create_recovery_code()', 'permission denied');
 select set_config('request.jwt.claims', '', true) \g /dev/null
 select pg_temp.fails('select reset_password(''demo_lee'', ''0000-0000-0000-0000'', ''newpassword'')', 'Wrong username');
 select reset_password('Demo_Lee', lower(:'code'), 'newpassword') as next \gset
 select pg_temp.fails(format('select reset_password(''demo_lee'', %L, ''another1'')', :'code'), 'Wrong username');
 select pg_temp.ok((select count(*) = 0 from recovery_codes), 'codes are unreadable');
+
+-- Invite preview: works signed out, says nothing for a wrong code.
+reset role;
+select invite_code as invite from groups where id = pg_temp.id('g') \gset
+set local role anon;
+select pg_temp.ok((select name = 'Wushi Demo' and member_count >= 5 and jsonb_array_length(faces) = 4 and not joined from preview_invite(lower(:'invite'))), 'invite preview signed out');
+select pg_temp.ok((select count(*) = 0 from preview_invite('nope')), 'wrong invite shows nothing');
 reset role;
 select pg_temp.ok((select encrypted_password = extensions.crypt('newpassword', encrypted_password) from auth.users where email like 'demo_lee%'), 'password changed');
 rollback;

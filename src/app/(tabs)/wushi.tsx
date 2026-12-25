@@ -7,8 +7,6 @@ import { Card, Section, Tap } from '../../lib/Card';
 import { fetchBettable, GameList, useBetSlip, type Bettable } from '../../lib/GameCard';
 import { useActiveGroup } from '../../lib/activeGroup';
 import { useSession } from '../../lib/session';
-import { GroupForms } from '../../lib/GroupForms';
-import { InstallHint } from '../../lib/InstallHint';
 import { fetchActivities, type Activity } from '../../lib/activity';
 import { BracketCard, EventCard, LiveCard, ResultCard, recentResults, useNow, type Names } from '../../lib/ActivityCards';
 import { fetchAwards, fetchStandings } from '../../lib/leaderboard';
@@ -65,16 +63,7 @@ async function fetchWushi(groupId: string, me: string): Promise<WushiData> {
 export default function WushiScreen() {
   const { group, loading } = useActiveGroup();
   if (loading) return <View style={ui.screen}><ActivityIndicator color={colors.accent} /></View>;
-  if (!group) {
-    return (
-      <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
-        <Text style={ui.title}>Welcome to Klore</Text>
-        <Text style={ui.muted}>Start a group, or join with a code.</Text>
-        <GroupForms />
-        <InstallHint />
-      </ScrollView>
-    );
-  }
+  if (!group) return null; // the tab bar shows the welcome screen instead
   // Keyed by group, so switching never shows the last group's bets or slip.
   return <GroupWushi key={group.id} group={group} />;
 }
