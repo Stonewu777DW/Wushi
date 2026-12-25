@@ -1,3 +1,4 @@
+import { useCoinName } from '../../../../lib/coinName';
 import { useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -12,6 +13,7 @@ import { SubmitButton } from '../../../../lib/SubmitButton';
 const SIZES = [4, 8, 16] as const;
 
 export default function NewBracketScreen() {
+  const coin = useCoinName();
   const { id: groupId } = useLocalSearchParams<{ id: string }>();
   const [title, setTitle] = useState('');
   const [size, setSize] = useState<number>(8);
@@ -33,14 +35,14 @@ export default function NewBracketScreen() {
     const { data, error } = await supabase
       .rpc('create_bracket', { g: groupId, bracket_title: title.trim(), bracket_entrants: names, buy_in_amount: coins, deadline: deadline!.toISOString() })
       .single<Bracket>();
-    if (error) return setError(error.message);
+    if (error) return setError(coin.fixError(error.message));
     router.replace(`/group/${groupId}/brackets/${data.id}`);
   }
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
       <TextInput style={ui.input} placeholder="Title, e.g. Best pizza in town" placeholderTextColor={placeholder} maxLength={60} value={title} onChangeText={setTitle} />
-      <TextInput style={ui.input} placeholder="Buy-in per player (WuCoins)" placeholderTextColor={placeholder} keyboardType="number-pad" value={buyIn} onChangeText={setBuyIn} />
+      <TextInput style={ui.input} placeholder={`Buy-in per player (${coin.many})`} placeholderTextColor={placeholder} keyboardType="number-pad" value={buyIn} onChangeText={setBuyIn} />
 
       <Text style={{ fontWeight: '700' }}>Entrants</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>

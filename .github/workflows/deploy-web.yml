@@ -31,5 +31,7 @@ jobs:
       - if: github.event_name == 'pull_request'
         run: |
           set -o pipefail
-          npx eas-cli@latest deploy --non-interactive --dev-domain wushi 2>&1 | tee deploy.log
+          # The Klore draft keeps one link, https://wushi--pr-5.expo.app: PR 5 is long merged, and the free plan has no alias left for a new name. Other PRs get a one-off URL.
+          ALIAS="${{ github.head_ref == 'claude/project-thread-kw7v1l' && '--alias pr-5' || '' }}"
+          npx eas-cli@latest deploy --non-interactive --dev-domain wushi $ALIAS 2>&1 | tee deploy.log
           echo "Preview: $(grep -o 'https://wushi--[a-z0-9-]*\.expo\.app' deploy.log | head -1)" >> "$GITHUB_STEP_SUMMARY"

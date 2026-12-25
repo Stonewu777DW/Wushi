@@ -8,16 +8,18 @@ import { useSession } from '../../../../lib/session';
 import { supabase } from '../../../../lib/supabase';
 import { colors, placeholder, ui } from '../../../../lib/ui';
 import { SubmitButton } from '../../../../lib/SubmitButton';
+import { useCoinName } from '../../../../lib/coinName';
 import { WuCoin } from '../../../../lib/WuCoin';
 
 export default function FriendlyBetScreen() {
-  const { betId } = useLocalSearchParams<{ betId: string }>();
+  const { betId, side: tapped } = useLocalSearchParams<{ betId: string; side?: string }>();
   const me = useSession().session!.user.id;
+  const coin = useCoinName();
   const [bet, setBet] = useState<FriendlyBet | null>(null);
   const [wagers, setWagers] = useState<Wager[]>([]);
   const [names, setNames] = useState(new Map<string, string>());
   const [balance, setBalance] = useState(0);
-  const [side, setSide] = useState<Side>('a');
+  const [side, setSide] = useState<Side>(tapped === 'b' ? 'b' : 'a');
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
@@ -48,7 +50,7 @@ export default function FriendlyBetScreen() {
       setAmount('');
       await load();
     } catch (e) {
-      setError((e as Error).message);
+      setError(coin.fixError((e as Error).message));
     }
   }
 
@@ -138,7 +140,7 @@ export default function FriendlyBetScreen() {
           </View>
           <SubmitButton
             disabled={!amountOk}
-            label={amountOk ? `Bet ${amountNum} on ${label(side)}` : amountNum > balance ? 'Not enough WuCoins' : `Enter ${bet.min_wager}–${bet.max_wager}`}
+            label={amountOk ? `Bet ${amountNum} on ${label(side)}` : amountNum > balance ? `Not enough ${coin.many}` : `Enter ${bet.min_wager}–${bet.max_wager}`}
             onPress={() => run(() => placeWager(bet.id, side, amountNum))}
           />
         </View>

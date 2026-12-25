@@ -67,9 +67,9 @@ const KIND_ICONS: Record<ActivityType | 'bracket', IconName> = {
 
 // Rounded tile with the kind's icon on a tint of its colour. icon overrides the default (e.g. golf, poker).
 export function KindIcon({ kind, icon, size = 34 }: { kind: ActivityType | 'bracket'; icon?: IconName; size?: number }) {
-  const color = kinds[kind].color;
+  const { color, dim } = kinds[kind];
   return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.3, alignItems: 'center', justifyContent: 'center', backgroundColor: `${color}22` }}>
+    <View style={{ width: size, height: size, borderRadius: size * 0.3, alignItems: 'center', justifyContent: 'center', backgroundColor: dim }}>
       <Icon name={icon ?? KIND_ICONS[kind]} size={size * 0.55} color={color} />
     </View>
   );

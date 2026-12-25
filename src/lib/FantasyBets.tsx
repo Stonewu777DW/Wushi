@@ -6,6 +6,7 @@ import { Text } from './Text';
 import { supabase } from './supabase';
 import type { FantasyBet, FantasyMatchup } from './types';
 import { colors, placeholder, ui } from './ui';
+import { useCoinName } from './coinName';
 import { WuCoin } from './WuCoin';
 
 type Market = FantasyBet['market'];
@@ -32,6 +33,7 @@ const label = (market: Market, teamName: string, point: number) =>
 
 // Yahoo matchups from the group's linked leagues, a bet slip, and your fantasy bets.
 export function FantasyBets({ groupId: id }: { groupId: string }) {
+  const coin = useCoinName();
   const [matchups, setMatchups] = useState<FantasyMatchup[]>([]);
   const [owners, setOwners] = useState<Map<string, string>>(new Map());
   const [myTeams, setMyTeams] = useState<Set<string>>(new Set());
@@ -162,7 +164,7 @@ export function FantasyBets({ groupId: id }: { groupId: string }) {
               <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderColor: colors.accent }}>
                 <Text style={{ fontWeight: '700' }}>{label(pick.market, pick.team === pick.matchup.team1_key ? pick.matchup.team1_name : pick.matchup.team2_name, pick.point)} (-110)</Text>
                 <Text style={ui.muted}>Line locks when you place the bet.</Text>
-                <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Stake (WuCoins)" keyboardType="number-pad" value={stake} onChangeText={setStake} />
+                <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder={`Stake (${coin.many})`} keyboardType="number-pad" value={stake} onChangeText={setStake} />
                 {Number(stake) > 0 && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Text style={ui.muted}>To win</Text>
