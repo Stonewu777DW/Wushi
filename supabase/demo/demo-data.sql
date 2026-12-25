@@ -383,7 +383,7 @@ declare
   everyone uuid[];
   u uuid;
   trip uuid; cabin uuid; baseball uuid; arcade uuid; karaoke uuid; roast uuid;
-  chars uuid; locs uuid;
+  chars uuid; locs uuid; ideas uuid;
   c1 uuid; c2 uuid; c3 uuid; c4 uuid; l1 uuid; l2 uuid; l3 uuid;
   yr int := extract(year from current_date);
 begin
@@ -460,6 +460,13 @@ begin
   update hof_entries set photo_id = (select id from memories where path = 'demo/karaoke.svg' and lore_id = karaoke) where id = c2;
   update hof_entries set photo_id = (select id from memories where path = 'demo/cabin.svg' and lore_id = cabin) where id = l2;
   update hof_entries set photo_id = (select id from memories where path = 'demo/road.svg' and lore_id = trip) where id = l1;
+  update hof_entries set photo_id = (select id from memories where path = 'demo/cards.svg' and lore_id = trip) where id = c3;
+  insert into hof_boards (group_id, name, created_by) values (g, 'Worst ideas', mx) returning id into ideas;
+  insert into hof_entries (board_id, group_id, name, why, photo_id, created_by) values
+    (ideas, g, 'Frying pan bat', 'It dented. We kept going.', (select id from memories where path = 'demo/pan.svg' and lore_id = baseball), mx),
+    (ideas, g, 'Couch up the stairs', 'Nobody measured', null, lee);
+  insert into lore_tags (lore_id, entry_id, group_id)
+    select case name when 'Frying pan bat' then baseball else roast end, id, g from hof_entries where board_id = ideas;
   insert into lore_tags (lore_id, entry_id, group_id) values (trip, c1, g), (trip, c3, g), (trip, l1, g), (cabin, l2, g), (cabin, c4, g), (karaoke, c2, g), (roast, l3, g);
   perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
   perform set_hof_picks(chars, array[c1, c2, c3]); perform set_hof_picks(locs, array[l1, l2, l3]);
@@ -467,6 +474,7 @@ begin
   perform set_hof_picks(chars, array[c2, c1, c4]); perform set_hof_picks(locs, array[l2, l1]);
   perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
   perform set_hof_picks(chars, array[c1, c4, c2, c3]); perform set_hof_picks(locs, array[l1, l3, l2]);
+  perform set_hof_picks(ideas, array(select id from hof_entries where board_id = ideas order by name desc));
 
   -- Awards: this year is up for the vote (friends have voted), last year is done.
   perform start_award_season(g, yr - 1);
