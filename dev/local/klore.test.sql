@@ -83,12 +83,12 @@ select pg_temp.act('demo_max'); insert into award_votes (award_id, nomination_id
 select pg_temp.ok(advance_award_season(pg_temp.id('g'), 2020) = 'revealed', 'vote then reveal');
 select pg_temp.ok((select winner_id = pg_temp.id('nJay') from season_awards where id = pg_temp.id('a')), 'most votes wins');
 
--- Quotes and notices: only the person quoted is told.
+-- Quotes and notices: only the person quoted is told. now() is this transaction, so demo notices don't count.
 insert into quotes (group_id, body, said_by) values (pg_temp.id('g'), 'trust me', pg_temp.id('lee'));
 select pg_temp.act('demo_kim');
-select pg_temp.ok((select count(*) = 0 from notices where group_id = pg_temp.id('g') and body like '%quoted you'), 'not for others');
+select pg_temp.ok((select count(*) = 0 from notices where created_at = now() and body like '%quoted you'), 'not for others');
 select pg_temp.act('demo_lee');
-select pg_temp.ok((select count(*) >= 1 from notices where group_id = pg_temp.id('g') and body like '%quoted you'), 'for the person quoted');
+select pg_temp.ok((select count(*) >= 1 from notices where created_at = now() and body like '%quoted you'), 'for the person quoted');
 
 -- Someone outside the group sees and does nothing.
 select pg_temp.act('outsider');
