@@ -430,6 +430,10 @@ begin
     (roast, g, lee, 'words', 'Three flights of stairs. The couch did not fit. It lived in the hallway for a month.');
   insert into lore_fires (lore_id, group_id, user_id) values (baseball, g, jay), (baseball, g, kim), (baseball, g, lee), (arcade, g, kim), (karaoke, g, mx);
 
+  -- The finished football game settled during the cabin weekend, so that event has a coin winner.
+  update settlements set settled_at = current_date - 5 + interval '12 hours'
+    where ref_id in (select id from sports_bets where group_id = g and game_id = 'demo-nfl-done');
+
   -- Voting: the trip has been revealed. On the cabin the four friends are done and every real account still has to swipe.
   insert into memory_votes (memory_id, lore_id, user_id, keep)
     select m.id, m.lore_id, f, not (m.caption = 'We made it' and f <> jay) and not (m.caption = 'Home for the weekend' and f = mx)
