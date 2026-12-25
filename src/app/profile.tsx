@@ -9,6 +9,7 @@ import { useSession } from '../lib/session';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../lib/types';
 import { colors, placeholder, ui } from '../lib/ui';
+import { RecoveryRow } from '../lib/Recovery';
 import { YahooFantasy } from '../lib/YahooFantasy';
 
 const styles = StyleSheet.create({
@@ -83,6 +84,7 @@ export default function ProfileScreen() {
         <Text style={ui.buttonOutlineText}>Your groups</Text>
       </Tap>
       <YahooFantasy userId={userId} />
+      <RecoveryRow />
       <Pressable onPress={() => supabase.auth.signOut()}>
         <Text style={ui.muted}>Sign out</Text>
       </Pressable>

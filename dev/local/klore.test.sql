@@ -100,13 +100,22 @@ select pg_temp.fails(format('insert into storage.objects (bucket_id, name) value
 
 -- Recovery code: works signed out, once.
 select pg_temp.act('demo_lee');
+select pg_temp.ok(recovery_code_made() is null, 'no recovery code yet');
 select create_recovery_code() as code \gset
+select pg_temp.ok(recovery_code_made() is not null, 'recovery code made');
 set local role anon;
 select set_config('request.jwt.claims', '', true) \g /dev/null
 select pg_temp.fails('select reset_password(''demo_lee'', ''0000-0000-0000-0000'', ''newpassword'')', 'Wrong username');
 select reset_password('Demo_Lee', lower(:'code'), 'newpassword') as next \gset
 select pg_temp.fails(format('select reset_password(''demo_lee'', %L, ''another1'')', :'code'), 'Wrong username');
 select pg_temp.ok((select count(*) = 0 from recovery_codes), 'codes are unreadable');
+
+-- Invite preview: works signed out, says nothing for a wrong code.
+reset role;
+select invite_code as invite from groups where id = pg_temp.id('g') \gset
+set local role anon;
+select pg_temp.ok((select name = 'Wushi Demo' and member_count >= 5 and jsonb_array_length(faces) = 4 and not joined from preview_invite(lower(:'invite'))), 'invite preview signed out');
+select pg_temp.ok((select count(*) = 0 from preview_invite('nope')), 'wrong invite shows nothing');
 reset role;
 select pg_temp.ok((select encrypted_password = extensions.crypt('newpassword', encrypted_password) from auth.users where email like 'demo_lee%'), 'password changed');
 rollback;

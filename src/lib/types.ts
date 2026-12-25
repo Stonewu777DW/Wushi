@@ -20,6 +20,13 @@ export type Group = {
   icon_url: string | null;
 };
 
+// What an invite link shows before joining (preview_invite).
+export type InvitePreview = Pick<Group, 'name' | 'theme' | 'icon_url'> & {
+  member_count: number;
+  faces: { name: string; url: string | null }[]; // the first few members
+  joined: boolean;
+};
+
 export type Standing = { user_id: string; name: string; avatar_url: string | null; balance: number };
 
 export type Award = { user_id: string; kind: 'month' | 'year'; period_start: string; net: number };

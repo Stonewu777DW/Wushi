@@ -491,6 +491,12 @@ begin
   return new_recovery_code(auth.uid());
 end $$;
 
+-- When the caller's current code was made; null means they have none (accounts from before Klore).
+create function recovery_code_made() returns timestamptz
+language sql stable security definer set search_path = public as $$
+  select created_at from recovery_codes where user_id = auth.uid();
+$$;
+
 -- Called signed out. Returns the next recovery code. The code is 64 random bits, so it can't be guessed.
 create function reset_password(for_username text, code text, new_password text) returns text
 language plpgsql security definer set search_path = public as $$
@@ -504,6 +510,21 @@ begin
   update auth.users set encrypted_password = extensions.crypt(new_password, extensions.gen_salt('bf')) where id = u;
   return new_recovery_code(u);
 end $$;
+
+-- ---------------------------------------------------------------- Invites
+
+-- What an invite link opens, shown before joining and also signed out. Whoever holds the code could join and see all
+-- of this anyway. No row: the code is wrong.
+create function preview_invite(code text) returns table (name text, theme jsonb, icon_url text, member_count int, faces jsonb, joined boolean)
+language sql stable security definer set search_path = public as $$
+  select g.name, g.theme, g.icon_url,
+    (select count(*)::int from group_members where group_id = g.id),
+    (select coalesce(jsonb_agg(jsonb_build_object('name', member_name(g.id, f.user_id), 'url', f.avatar_url)), '[]')
+      from (select m.user_id, p.avatar_url from group_members m join profiles p on p.id = m.user_id
+        where m.group_id = g.id order by m.joined_at, p.username limit 4) f),
+    is_member(g.id)
+  from groups g where g.invite_code = upper(trim(code));
+$$;
 
 -- ---------------------------------------------------------------- Files
 
@@ -610,4 +631,4 @@ create policy "change award vote" on award_votes for update to authenticated usi
 create policy "own push subscriptions" on push_subscriptions for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 revoke execute on function create_lore, set_lore_people, reveal_lore, vote_progress, lore_coin_results, set_hof_picks,
-  start_award_season, advance_award_season, create_recovery_code from anon;
+  start_award_season, advance_award_season, create_recovery_code, recovery_code_made from anon;
