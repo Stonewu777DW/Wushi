@@ -158,6 +158,14 @@ begin
     perform place_friendly_wager(b, 'a', 25);
   end loop;
 
+  -- 2b. Open, and no real account has picked a side yet.
+  perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
+  select id into b from create_friendly_bet(g, 'Kim falls asleep during the movie', 'Out cold', 'Sees the end', kim, now() + interval '3 days', 'small');
+  perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
+  perform place_friendly_wager(b, 'a', 40);
+  perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
+  perform place_friendly_wager(b, 'b', 25);
+
   -- 3. Open, about the first real account: hidden from that person until it closes.
   if first_real is not null then
     perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
@@ -266,45 +274,45 @@ begin
   -- so they can bet on every matchup (a player can't bet on a matchup their own team plays in).
   -- Week 13 is finished and settled; week 14 is open with lines. Projections set the lines.
   insert into fantasy_teams (team_key, user_id, team_name, league_name, wins, losses, rank, points_for) values
-    ('demo.l.1.t1', jay, 'Jay''s Juggernauts', 'Demo Fantasy League', 9, 3, 1, 1488.4),
-    ('demo.l.1.t2', kim, 'Kim Possible', 'Demo Fantasy League', 8, 4, 2, 1432.7),
-    ('demo.l.1.t3', lee, 'Lee''s Leftovers', 'Demo Fantasy League', 5, 7, 3, 1301.2),
-    ('demo.l.1.t4', mx, 'Mad Max', 'Demo Fantasy League', 2, 10, 4, 1190.9);
+    ('demo.l.1.t.1', jay, 'Jay''s Juggernauts', 'Demo Fantasy League', 9, 3, 1, 1488.4),
+    ('demo.l.1.t.2', kim, 'Kim Possible', 'Demo Fantasy League', 8, 4, 2, 1432.7),
+    ('demo.l.1.t.3', lee, 'Lee''s Leftovers', 'Demo Fantasy League', 5, 7, 3, 1301.2),
+    ('demo.l.1.t.4', mx, 'Mad Max', 'Demo Fantasy League', 2, 10, 4, 1190.9);
   insert into fantasy_matchups (id, league_key, league_name, week, starts_at, team1_key, team1_name, team1_projected, team2_key, team2_name, team2_projected) values
-    ('demo.l.1.t1:13', 'demo.l.1', 'Demo Fantasy League', 13, now() + interval '1 day', 'demo.l.1.t1', 'Jay''s Juggernauts', 118.5, 'demo.l.1.t4', 'Mad Max', 96.0),
-    ('demo.l.1.t2:13', 'demo.l.1', 'Demo Fantasy League', 13, now() + interval '1 day', 'demo.l.1.t2', 'Kim Possible', 110.0, 'demo.l.1.t3', 'Lee''s Leftovers', 100.5),
-    ('demo.l.1.t1:14', 'demo.l.1', 'Demo Fantasy League', 14, now() + interval '3 days', 'demo.l.1.t1', 'Jay''s Juggernauts', 112.0, 'demo.l.1.t3', 'Lee''s Leftovers', 104.5),
-    ('demo.l.1.t2:14', 'demo.l.1', 'Demo Fantasy League', 14, now() + interval '3 days', 'demo.l.1.t2', 'Kim Possible', 107.5, 'demo.l.1.t4', 'Mad Max', 99.0);
+    ('demo.l.1.t.1:13', 'demo.l.1', 'Demo Fantasy League', 13, now() + interval '1 day', 'demo.l.1.t.1', 'Jay''s Juggernauts', 118.5, 'demo.l.1.t.4', 'Mad Max', 96.0),
+    ('demo.l.1.t.2:13', 'demo.l.1', 'Demo Fantasy League', 13, now() + interval '1 day', 'demo.l.1.t.2', 'Kim Possible', 110.0, 'demo.l.1.t.3', 'Lee''s Leftovers', 100.5),
+    ('demo.l.1.t.1:14', 'demo.l.1', 'Demo Fantasy League', 14, now() + interval '3 days', 'demo.l.1.t.1', 'Jay''s Juggernauts', 112.0, 'demo.l.1.t.3', 'Lee''s Leftovers', 104.5),
+    ('demo.l.1.t.2:14', 'demo.l.1', 'Demo Fantasy League', 14, now() + interval '3 days', 'demo.l.1.t.2', 'Kim Possible', 107.5, 'demo.l.1.t.4', 'Mad Max', 99.0);
   -- Week 13 bets, then the week finishes: Kim wins 121.4 to 94.8, Jay loses 99.7 to 88.2.
   perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
-  perform place_fantasy_bet(g, 'demo.l.1.t2:13', 'spread', 'demo.l.1.t2', 90);
+  perform place_fantasy_bet(g, 'demo.l.1.t.2:13', 'spread', 'demo.l.1.t.2', 90);
   perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
-  perform place_fantasy_bet(g, 'demo.l.1.t1:13', 'over', 'demo.l.1.t1', 70);
+  perform place_fantasy_bet(g, 'demo.l.1.t.1:13', 'over', 'demo.l.1.t.1', 70);
   perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
-  perform place_fantasy_bet(g, 'demo.l.1.t1:13', 'spread', 'demo.l.1.t4', 60);
+  perform place_fantasy_bet(g, 'demo.l.1.t.1:13', 'spread', 'demo.l.1.t.4', 60);
   perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
-  perform place_fantasy_bet(g, 'demo.l.1.t2:13', 'under', 'demo.l.1.t3', 50);
+  perform place_fantasy_bet(g, 'demo.l.1.t.2:13', 'under', 'demo.l.1.t.3', 50);
   foreach u in array coalesce(real_users, '{}') loop
     perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
-    perform place_fantasy_bet(g, 'demo.l.1.t2:13', 'spread', 'demo.l.1.t2', 80); -- wins
-    perform place_fantasy_bet(g, 'demo.l.1.t1:13', 'over', 'demo.l.1.t1', 40); -- loses
-    perform place_fantasy_bet(g, 'demo.l.1.t1:14', 'spread', 'demo.l.1.t1', 60); -- open
-    perform place_fantasy_bet(g, 'demo.l.1.t2:14', 'under', 'demo.l.1.t4', 30); -- open
+    perform place_fantasy_bet(g, 'demo.l.1.t.2:13', 'spread', 'demo.l.1.t.2', 80); -- wins
+    perform place_fantasy_bet(g, 'demo.l.1.t.1:13', 'over', 'demo.l.1.t.1', 40); -- loses
+    perform place_fantasy_bet(g, 'demo.l.1.t.1:14', 'spread', 'demo.l.1.t.1', 60); -- open
+    perform place_fantasy_bet(g, 'demo.l.1.t.2:14', 'under', 'demo.l.1.t.4', 30); -- open
   end loop;
   update fantasy_matchups set starts_at = now() - interval '5 days', completed = true,
-    team1_points = 99.7, team2_points = 88.2 where id = 'demo.l.1.t1:13';
+    team1_points = 99.7, team2_points = 88.2 where id = 'demo.l.1.t.1:13';
   update fantasy_matchups set starts_at = now() - interval '5 days', completed = true,
-    team1_points = 121.4, team2_points = 94.8 where id = 'demo.l.1.t2:13';
+    team1_points = 121.4, team2_points = 94.8 where id = 'demo.l.1.t.2:13';
   perform settle_fantasy_bets();
   -- Open bets from the friends on week 14, none on their own matchup.
   perform set_config('request.jwt.claims', json_build_object('sub', kim)::text, true);
-  perform place_fantasy_bet(g, 'demo.l.1.t1:14', 'spread', 'demo.l.1.t3', 40);
+  perform place_fantasy_bet(g, 'demo.l.1.t.1:14', 'spread', 'demo.l.1.t.3', 40);
   perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
-  perform place_fantasy_bet(g, 'demo.l.1.t2:14', 'over', 'demo.l.1.t2', 50);
+  perform place_fantasy_bet(g, 'demo.l.1.t.2:14', 'over', 'demo.l.1.t.2', 50);
   perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
-  perform place_fantasy_bet(g, 'demo.l.1.t2:14', 'spread', 'demo.l.1.t4', 35);
+  perform place_fantasy_bet(g, 'demo.l.1.t.2:14', 'spread', 'demo.l.1.t.4', 35);
   perform set_config('request.jwt.claims', json_build_object('sub', mx)::text, true);
-  perform place_fantasy_bet(g, 'demo.l.1.t1:14', 'under', 'demo.l.1.t1', 25);
+  perform place_fantasy_bet(g, 'demo.l.1.t.1:14', 'under', 'demo.l.1.t.1', 25);
 
   -- Brackets. Open for picks: Kim's 8-team bracket. The friends have picked; real accounts joined and still owe
   -- picks (Action Queue: make picks).
@@ -513,10 +521,11 @@ begin
       ('Lore Location of the Year', 'The hallway', null, roast, 'Home of the couch'),
       ('Greatest Comeback', 'Lee', lee, null, 'Dead last in May, champion by fall')) v(award, name, member, proof, why)
       on v.award = a.name where a.group_id = g and a.year = yr - 1;
-  perform advance_award_season(g, yr - 1);
+  perform advance_award_season(g, yr - 1, 'vote');
   insert into award_votes (award_id, nomination_id, user_id) select n.award_id, n.id, f from award_nominations n, unnest(array[jay, kim, mx]) f where n.group_id = g;
-  perform advance_award_season(g, yr - 1);
+  perform advance_award_season(g, yr - 1, 'revealed');
   perform start_award_season(g, yr);
+  insert into season_awards (group_id, year, name) values (g, yr, 'Worst Decision');
   insert into award_nominations (award_id, group_id, nominated_by, name, member_id, lore_id, why, created_at)
     select a.id, g, v.by_user, v.name, v.member, v.proof, v.why, now() + v.n * interval '1 second' from season_awards a join (values
       (1, 'Core Memory of the Year', kim, 'Neon City Trip', null::uuid, trip, 'The dinosaur. The burritos.'),
@@ -526,9 +535,15 @@ begin
       (5, 'Lore Location of the Year', jay, 'Dinosaur gas station', null, trip, 'Best burrito of the trip'),
       (6, 'Lore Location of the Year', kim, 'The cabin', null, cabin, 'No signal, all lore'),
       (7, 'Greatest Comeback', kim, 'Max', mx, trip, 'Found the hotel in the end'),
-      (8, 'Greatest Comeback', lee, 'Jay', jay, cabin, 'Got the keys out. Then again.')) v(n, award, by_user, name, member, proof, why)
+      (8, 'Greatest Comeback', lee, 'Jay', jay, cabin, 'Got the keys out. Then again.'),
+      (9, 'Worst Decision', lee, '$40 for one bear', null, arcade, 'It was not even a big bear'),
+      (10, 'Worst Decision', kim, 'Trusting Max with the map', null, trip, 'Three hours. Wrong state.')) v(n, award, by_user, name, member, proof, why)
       on v.award = a.name where a.group_id = g and a.year = yr;
-  perform advance_award_season(g, yr);
+  update award_nominations n set photo_id = m.id from memories m join (values
+    ('Neon City Trip', 'trip'), ('Max', 'pizza'), ('Dinosaur gas station', 'road'), ('The dealer', 'cards'), ('Trusting Max with the map', 'road'),
+    ('Jay', 'pancakes'), ('$40 for one bear', 'claw')) v(nominee, picture) on m.path = 'demo/' || v.picture || '.svg'
+    where n.group_id = g and n.name = v.nominee and m.lore_id = n.lore_id;
+  perform advance_award_season(g, yr, 'vote');
   insert into award_votes (award_id, nomination_id, user_id)
     select distinct on (n.award_id, f) n.award_id, n.id, f from award_nominations n join season_awards a on a.id = n.award_id, unnest(array[jay, kim, lee]) f
     where a.group_id = g and a.year = yr and n.member_id is distinct from f order by n.award_id, f, n.created_at;
