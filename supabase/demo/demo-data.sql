@@ -446,7 +446,13 @@ begin
     (g, kim, 'I''m not lost, I''m early for somewhere else.', mx, null, current_date - 38, trip),
     (g, jay, 'If it''s on fire it''s cooked.', lee, null, current_date - 5, cabin),
     (g, mx, 'You guys are my last customers. Ever.', null, 'Karaoke guy', current_date - 75, karaoke),
-    (g, lee, 'I could beat a goose.', jay, null, current_date - 11, null);
+    (g, lee, 'I could beat a goose.', jay, null, current_date - 11, null),
+    (g, jay, 'The goose had a plan. I did not have a plan.', jay, null, current_date - 10, null),
+    (g, jay, 'I don''t snore, I narrate.', kim, null, current_date - 5, cabin),
+    (g, kim, 'If we leave now we''ll only be two hours late, which is basically on time, which means we can still stop for tacos.', mx, null, current_date - 40, trip),
+    (g, lee, 'I have a system.', lee, null, current_date - 39, trip),
+    (g, mx, 'Lift with your legs. No, your other legs.', lee, null, current_date - 420, roast),
+    (g, jay, 'So who measured it?', null, 'Neighbor on two', current_date - 420, roast);
 
   -- Hall of Fame.
   select id into chars from hof_boards where group_id = g and kind = 'characters';
