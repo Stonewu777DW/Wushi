@@ -396,18 +396,26 @@ begin
   return s.phase;
 end $$;
 
--- ---------------------------------------------------------------- Notices: the bell, and later phone notifications
+-- ---------------------------------------------------------------- Notices: the bell and phone notifications
 
 create table notices (
   id uuid primary key default gen_random_uuid(),
   group_id uuid not null references groups on delete cascade,
   user_id uuid references profiles on delete cascade, -- null: everyone in the group
   actor_id uuid references profiles on delete set null,
+  -- 'look' never reaches phones. 'todo' only does that: the bell shows to-dos live instead, until they are done.
+  kind text not null check (kind in ('look', 'tagged', 'quoted', 'reveal', 'awards', 'bet', 'month', 'todo')),
   body text not null,
   path text not null, -- the screen it opens
+  key text unique, -- for reminders: the same one is never sent twice
+  pushed_at timestamptz, -- when it was handed to send-push
   created_at timestamptz not null default now()
 );
 create index on notices (group_id, created_at desc);
+
+-- Everything up to here was seen in the bell, on any device. New members start with nothing unread.
+alter table group_members add column notices_seen_at timestamptz not null default now();
+grant update (notices_seen_at) on group_members to authenticated;
 
 create function member_name(g uuid, u uuid) returns text
 language sql stable security definer set search_path = public as $$
@@ -418,8 +426,10 @@ $$;
 create function notify_look() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  insert into notices (group_id, actor_id, body, path)
-    values (new.id, auth.uid(), coalesce(member_name(new.id, auth.uid()), 'Someone') || ' changed the group''s look', '/group');
+  -- Trying out looks saves many times: keep one notice per person per hour.
+  delete from notices where group_id = new.id and kind = 'look' and actor_id = auth.uid() and created_at > now() - interval '1 hour';
+  insert into notices (group_id, actor_id, kind, body, path)
+    values (new.id, auth.uid(), 'look', coalesce(member_name(new.id, auth.uid()), 'Someone') || ' changed the group''s look', '/group');
   return new;
 end $$;
 create trigger notify_look after update of name, theme, icon_url on groups for each row
@@ -429,8 +439,8 @@ create function notify_tagged() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if new.user_id is distinct from auth.uid() then
-    insert into notices (group_id, user_id, actor_id, body, path)
-      select new.group_id, new.user_id, auth.uid(), 'You''re in ' || title, '/lore/' || id from lore where id = new.lore_id;
+    insert into notices (group_id, user_id, actor_id, kind, body, path)
+      select new.group_id, new.user_id, auth.uid(), 'tagged', 'You''re in ' || title, '/lore/' || id from lore where id = new.lore_id;
   end if;
   return new;
 end $$;
@@ -440,8 +450,8 @@ create function notify_quoted() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if new.said_by is not null and new.said_by is distinct from auth.uid() then
-    insert into notices (group_id, user_id, actor_id, body, path)
-      values (new.group_id, new.said_by, auth.uid(), coalesce(member_name(new.group_id, auth.uid()), 'Someone') || ' quoted you', '/quotes');
+    insert into notices (group_id, user_id, actor_id, kind, body, path)
+      values (new.group_id, new.said_by, auth.uid(), 'quoted', coalesce(member_name(new.group_id, auth.uid()), 'Someone') || ' quoted you', '/quotes');
   end if;
   return new;
 end $$;
@@ -450,8 +460,8 @@ create trigger notify_quoted after insert on quotes for each row execute functio
 create function notify_reveal() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  insert into notices (group_id, actor_id, body, path)
-    values (new.group_id, auth.uid(), new.title || ': the core memories are in', '/lore/' || new.id);
+  insert into notices (group_id, actor_id, kind, body, path)
+    values (new.group_id, auth.uid(), 'reveal', new.title || ': the core memories are in', '/lore/' || new.id);
   return new;
 end $$;
 create trigger notify_reveal after update of revealed_at on lore for each row
@@ -460,8 +470,8 @@ create trigger notify_reveal after update of revealed_at on lore for each row
 create function notify_season() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  insert into notices (group_id, actor_id, body, path)
-    values (new.group_id, auth.uid(), case new.phase
+  insert into notices (group_id, actor_id, kind, body, path)
+    values (new.group_id, auth.uid(), 'awards', case new.phase
       when 'nominate' then new.year || ' awards: nominations are open'
       when 'vote' then new.year || ' awards: time to vote'
       else new.year || ' awards: the winners are in' end, '/awards/' || new.year);
@@ -469,13 +479,144 @@ begin
 end $$;
 create trigger notify_season after insert or update of phase on award_seasons for each row execute function notify_season();
 
+-- The maker proposed who won: the people with coins on it can confirm. The person it is about is never told.
+create function notify_proposed() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into notices (group_id, user_id, actor_id, kind, body, path)
+    select distinct new.group_id, w.user_id, auth.uid(), 'todo', 'Confirm who won: ' || new.title, '/group/' || new.group_id || '/friendly/' || new.id
+    from friendly_wagers w where w.bet_id = new.id and w.user_id <> new.maker_id;
+  return new;
+end $$;
+create trigger notify_proposed after update of proposed_side on friendly_bets for each row
+  when (old.proposed_side is null and new.proposed_side is not null and new.status = 'open') execute function notify_proposed();
+
+-- Anything with coins on it settled: tell each person what they won or lost. Every settle function writes its
+-- payouts after its settlements row, so this waits for the end of the transaction.
+create function notify_settled() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare what text; link text;
+begin
+  select title, path into what, link from (
+    select title, '/group/' || group_id || '/friendly/' || id from friendly_bets where id = new.ref_id
+    union all select name, '/group/' || group_id || '/events/' || id from events where id = new.ref_id
+    union all select title, '/group/' || group_id || '/brackets/' || id from brackets where id = new.ref_id
+    union all select g.away_team || ' @ ' || g.home_team, '/my-bets' from sports_bets b join games g on g.id = b.game_id where b.id = new.ref_id
+    union all select b.player || ', ' || g.away_team || ' @ ' || g.home_team, '/my-bets' from prop_bets b join games g on g.id = b.game_id where b.id = new.ref_id
+    union all select count(*) || '-leg parlay', '/my-bets' from parlay_legs where parlay_id = new.ref_id having count(*) > 0
+    union all select m.team1_name || ' vs ' || m.team2_name, '/my-bets' from fantasy_bets b join fantasy_matchups m on m.id = b.matchup_id where b.id = new.ref_id
+  ) bets (title, path);
+  if what is null then return null; end if; -- deleted in the same transaction
+  insert into notices (group_id, user_id, actor_id, kind, body, path)
+    select group_id, user_id, auth.uid(), 'bet',
+      case when sum(amount) > 0 then 'You won ' || sum(amount) when sum(amount) < 0 then 'You lost ' || -sum(amount) else 'Coins back' end || ': ' || what, link
+    from ledger_entries where ref_id = new.ref_id and user_id is distinct from auth.uid()
+    group by group_id, user_id;
+  return null;
+end $$;
+create constraint trigger notify_settled after insert on settlements deferrable initially deferred
+  for each row execute function notify_settled();
+
+-- What becomes due just because time passed. Run hourly during the day (see the schedule below); key stops repeats.
+create function notify_due() returns void
+language sql security definer set search_path = public as $$
+  -- A big event is over: vote. New events get a day to collect memories first.
+  insert into notices (group_id, user_id, kind, body, path, key)
+    select l.group_id, p.user_id, 'todo', 'Pick the core memories of ' || l.title, '/lore/' || l.id || '/vote', 'vote:' || l.id || ':' || p.user_id
+    from lore l join lore_people p on p.lore_id = l.id
+    where l.size = 'big' and l.revealed_at is null and l.ends_on < current_date and l.created_at < now() - interval '1 day'
+      and exists (select 1 from memories m where m.lore_id = l.id
+        and not exists (select 1 from memory_votes v where v.memory_id = m.id and v.user_id = p.user_id))
+    on conflict (key) do nothing;
+
+  insert into notices (group_id, user_id, kind, body, path, key)
+    select group_id, maker_id, 'todo', 'Betting closed, say who won: ' || title, '/group/' || group_id || '/friendly/' || id, 'settle:' || id
+    from friendly_bets where status = 'open' and closes_at <= now() and proposed_side is null
+    on conflict (key) do nothing;
+
+  insert into notices (group_id, user_id, kind, body, path, key)
+    select b.group_id, p.user_id, 'todo', 'Last day for your picks: ' || b.title, '/group/' || b.group_id || '/brackets/' || b.id, 'picks:' || b.id || ':' || p.user_id
+    from brackets b join bracket_players p on p.bracket_id = b.id
+    where b.status = 'open' and p.picks_submitted_at is null and b.picks_deadline between now() and now() + interval '1 day'
+    on conflict (key) do nothing;
+
+  insert into notices (group_id, user_id, kind, body, path, key)
+    select group_id, host_id, 'todo', 'Picks are locked, enter the results: ' || title, '/group/' || group_id || '/brackets/' || id, 'results:' || id
+    from brackets where status = 'open' and picks_deadline <= now()
+    on conflict (key) do nothing;
+
+  -- Last month's coin winner, and last year's in January. Ties share it.
+  insert into notices (group_id, kind, body, path, key)
+    select group_id, 'month', string_agg(member_name(group_id, user_id), ' and ') || ' won ' ||
+        case kind when 'month' then trim(to_char(period_start, 'Month')) else 'the year ' || to_char(period_start, 'YYYY') end || ' with +' || max(net),
+      '/leaderboard', kind || ':' || group_id || ':' || period_start
+    from awards
+    where period_start = (date_trunc(kind, now()) - ('1 ' || kind)::interval)::date
+    group by group_id, kind, period_start
+    on conflict (key) do nothing;
+$$;
+revoke execute on function notify_due from public, anon, authenticated;
+
 -- One row per browser or phone that turned phone notifications on.
 create table push_subscriptions (
-  endpoint text primary key,
+  endpoint text primary key check (endpoint like 'https://%'),
   user_id uuid not null default auth.uid() references profiles on delete cascade,
   keys jsonb not null,
   created_at timestamptz not null default now()
 );
+
+-- A shared phone keeps its endpoint when someone else signs in, so the row moves to whoever is signed in now.
+create function save_push_subscription(p_endpoint text, p_keys jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  insert into push_subscriptions (endpoint, keys) values (p_endpoint, p_keys)
+    on conflict (endpoint) do update set user_id = excluded.user_id, keys = excluded.keys;
+end $$;
+
+-- What send-push has to send: one message per phone and group, however many notices came in together.
+-- Handing notices out marks them, so nothing is sent twice. Anything over an hour old stays in the bell only.
+create function claim_pushes() returns table (endpoint text, keys jsonb, group_id uuid, title text, body text, path text)
+language sql security definer set search_path = public as $$
+  with claimed as (
+    update notices set pushed_at = now()
+    where pushed_at is null and kind <> 'look' and created_at > now() - interval '1 hour'
+    returning *
+  )
+  select s.endpoint, s.keys, g.id, g.name, string_agg(c.body, E'\n' order by c.created_at, c.body),
+    case when count(*) = 1 then min(c.path) else '/notifications' end
+  from claimed c
+  join groups g on g.id = c.group_id
+  join group_members m on m.group_id = c.group_id and (c.user_id is null or c.user_id = m.user_id) and m.user_id is distinct from c.actor_id
+  join push_subscriptions s on s.user_id = m.user_id
+  group by s.endpoint, s.keys, g.id, g.name;
+$$;
+revoke execute on function claim_pushes from public, anon, authenticated;
+grant execute on function claim_pushes to service_role;
+
+-- New notices wake send-push. Uses the Vault secrets sync-sports already set up (README). Without them, or if the
+-- call can't be queued, the notice is still in the bell, so this must never stop the write that caused it.
+create function wake_send_push() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if to_regnamespace('net') is null or to_regnamespace('vault') is null then return null; end if;
+  perform net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url') || '/functions/v1/send-push',
+    headers := jsonb_build_object('x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')),
+    timeout_milliseconds := 30000);
+  return null;
+exception when others then
+  raise warning 'send-push not called: %', sqlerrm;
+  return null;
+end $$;
+create trigger wake_send_push after insert on notices for each statement execute function wake_send_push();
+
+-- Hourly, 16:00 to 23:00 UTC: 8am to 3pm Pacific (9 to 4 in summer), so a reminder never buzzes at night.
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('klore-notify-due', '0 16-23 * * *', 'select public.notify_due()');
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------- Password recovery
 
@@ -644,5 +785,5 @@ create policy "change award vote" on award_votes for update to authenticated usi
 create policy "own push subscriptions" on push_subscriptions for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 revoke execute on function create_lore, set_lore_people, reveal_lore, vote_progress, lore_coin_results, set_hof_picks,
-  start_award_season, advance_award_season, award_voters, create_recovery_code, recovery_code_made, member_name
-  from public, anon;
+  start_award_season, advance_award_season, award_voters, create_recovery_code, recovery_code_made, member_name,
+  save_push_subscription from public, anon;

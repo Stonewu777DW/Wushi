@@ -110,6 +110,66 @@ select pg_temp.ok((select count(*) = 0 from notices where created_at = now() and
 select pg_temp.act('demo_lee');
 select pg_temp.ok((select count(*) >= 1 from notices where created_at = now() and body like '%quoted you'), 'for the person quoted');
 
+-- Bets: the maker is asked for the result, bettors to confirm it, then everyone hears what they won. Never the subject.
+select pg_temp.act('demo_kim');
+insert into t select 'bet', (create_friendly_bet(pg_temp.id('g'), 'Will Max be late?', 'Yes', 'No', pg_temp.id('max'), now() + interval '1 hour', 'small', true)).id;
+select pg_temp.act('demo_jay'); select place_friendly_wager(pg_temp.id('bet'), 'a', 20) \g /dev/null
+select pg_temp.act('demo_lee'); select place_friendly_wager(pg_temp.id('bet'), 'b', 30) \g /dev/null
+select pg_temp.fails('select notify_due()', 'permission denied');
+select pg_temp.fails('select * from claim_pushes()', 'permission denied');
+reset role;
+update friendly_bets set closes_at = now() where id = pg_temp.id('bet');
+select set_config('request.jwt.claims', '', true) \g /dev/null
+select notify_due() \g /dev/null
+select notify_due() \g /dev/null
+create function pg_temp.told(username text, msg text) returns bigint language sql as $$ select count(*) from notices where user_id = pg_temp.id(username) and body = msg $$;
+select pg_temp.ok(pg_temp.told('kim', 'Betting closed, say who won: Will Max be late?') = 1, 'maker asked once');
+set local role authenticated;
+select pg_temp.act('demo_kim'); select propose_friendly_bet_result(pg_temp.id('bet'), 'a') \g /dev/null
+select pg_temp.act('demo_jay'); select confirm_friendly_bet_result(pg_temp.id('bet'), 'a') \g /dev/null
+reset role;
+set constraints all immediate;
+select pg_temp.ok(pg_temp.told('lee', 'Confirm who won: Will Max be late?') = 1 and pg_temp.told('jay', 'Confirm who won: Will Max be late?') = 1, 'bettors asked to confirm');
+select pg_temp.ok(pg_temp.told('lee', 'You lost 30: Will Max be late?') = 1, 'loser told');
+select pg_temp.ok(pg_temp.told('jay', 'You won 20: Will Max be late?') = 0, 'whoever confirmed already knows');
+select pg_temp.ok(not exists (select 1 from notices where user_id = pg_temp.id('max') and body like '%Will Max be late?'), 'subject never told');
+
+-- Voting: asked once the event is over and a day old, and only while something is left to swipe.
+insert into t select 'v', id from lore where group_id = pg_temp.id('g') and title = 'Cabin Weekend';
+delete from notices where key like 'vote:%';
+update lore set created_at = now() where id = pg_temp.id('v');
+select notify_due() \g /dev/null
+select pg_temp.ok(not exists (select 1 from notices where key like 'vote:' || pg_temp.id('v') || '%'), 'a day to add memories');
+update lore set created_at = now() - interval '2 days' where id = pg_temp.id('v');
+delete from memory_votes where lore_id = pg_temp.id('v');
+insert into memory_votes (memory_id, lore_id, user_id, keep) select id, lore_id, pg_temp.id('jay'), true from memories where lore_id = pg_temp.id('v');
+select notify_due() \g /dev/null
+select pg_temp.ok((select count(*) from notices where key like 'vote:' || pg_temp.id('v') || '%') = (select count(*) - 1 from lore_people where lore_id = pg_temp.id('v')), 'everyone but the one who is done');
+
+-- Monthly winner: last month's best, told to the whole group once.
+insert into settlements (ref_id, settled_at) select id, date_trunc('month', now()) - interval '2 days' from (values (pg_temp.id('m1'))) v(id);
+insert into ledger_entries (group_id, user_id, amount, reason, ref_id) values (pg_temp.id('g'), pg_temp.id('lee'), 99999, 'bet_payout', pg_temp.id('m1'));
+delete from notices where kind = 'month';
+select notify_due() \g /dev/null
+select notify_due() \g /dev/null
+select pg_temp.ok((select count(*) = 1 and min(body) like 'Lee won % with +%' from notices where group_id = pg_temp.id('g') and key like 'month:%'), 'month winner');
+
+-- Phones: grouped per phone, never about your own doing, never the look, never twice.
+set local role authenticated;
+select pg_temp.act('demo_jay'); select save_push_subscription('https://push.test/shared', '{}') \g /dev/null
+select pg_temp.act('demo_lee'); select save_push_subscription('https://push.test/shared', '{}') \g /dev/null
+select pg_temp.ok((select count(*) = 1 from push_subscriptions), 'a shared phone follows who is signed in');
+select pg_temp.fails('select save_push_subscription(''http://inside'', ''{}'')', 'check constraint');
+select pg_temp.act('demo_max'); select save_push_subscription('https://push.test/max', '{}') \g /dev/null
+reset role;
+update notices set pushed_at = now();
+insert into notices (group_id, user_id, actor_id, kind, body, path) values
+  (pg_temp.id('g'), null, pg_temp.id('max'), 'reveal', 'one', '/lore/1'), (pg_temp.id('g'), pg_temp.id('lee'), null, 'bet', 'two', '/my-bets'), (pg_temp.id('g'), null, null, 'look', 'three', '/group');
+create temp table sent as select * from claim_pushes();
+select pg_temp.ok((select count(*) = 1 and min(endpoint) = 'https://push.test/shared' and min(body) = E'one\ntwo' and min(path) = '/notifications' from sent), 'one grouped push');
+select pg_temp.ok((select count(*) = 0 from claim_pushes()), 'sent once');
+set local role authenticated;
+
 -- Someone outside the group sees and does nothing.
 select pg_temp.act('outsider');
 select pg_temp.ok((select count(*) = 0 from lore) and (select count(*) = 0 from memories) and (select count(*) = 0 from quotes)

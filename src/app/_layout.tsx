@@ -3,6 +3,7 @@ import { HeaderBackButton } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { View, type ColorValue } from 'react-native';
 import { ActiveGroupProvider } from '../lib/activeGroup';
+import { usePushSetup } from '../lib/push';
 import { SessionProvider, useSession } from '../lib/session';
 import { colors, navTheme } from '../lib/ui';
 
@@ -24,6 +25,7 @@ function BackButton({ canGoBack, tintColor }: { canGoBack?: boolean; tintColor?:
 
 function RootStack() {
   const { session, loading } = useSession();
+  usePushSetup(session?.user.id, loading);
   if (loading) return null;
 
   const stack = (

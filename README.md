@@ -72,6 +72,13 @@ The app is the house for sports bets on NFL, NBA, MLB and NHL. `supabase/functio
    - If ESPN hasn't settled a game 12 hours after kickoff, the next daily run falls back to The Odds API scores (2 credits per league with stuck games).
    - A bet locks the line it was placed at, so stale lines are the house's risk.
 
+### Notifications
+
+- The bell shows to-dos worked out live (open votes, bets waiting on you) and rows of `notices`, which database triggers write (migration `0015`). `notify_due()` adds the reminders that depend on time (vote, settle a closed bet, last day for bracket picks, month's winner); pg_cron runs it hourly from 16:00 to 23:00 UTC.
+- Every new notice except look changes also goes to phones: `wake_send_push` calls `supabase/functions/send-push`, which sends one message per phone and group.
+- Setup: run `0015`, then the "Deploy send-push" workflow (it also runs when the function reaches `main`). It uses the same repo secrets, extensions and Vault secrets as sync-sports, and makes the VAPID keys itself on the first run. Never replace those keys: every phone would have to turn notifications on again.
+- Until that is done the app hides everything about phone notifications. iPhones need Klore on the home screen (iOS 16.4 or later).
+
 ## How coins work
 
 - WuCoins are per group: each group is its own league and everyone starts with `starting_coins`.
