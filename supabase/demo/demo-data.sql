@@ -438,6 +438,10 @@ begin
     (roast, g, lee, 'words', 'Three flights of stairs. The couch did not fit. It lived in the hallway for a month.');
   insert into lore_fires (lore_id, group_id, user_id) values (baseball, g, jay), (baseball, g, kim), (baseball, g, lee), (arcade, g, kim), (karaoke, g, mx);
 
+  -- The finished football game settled during the cabin weekend, so that event has a coin winner.
+  update settlements set settled_at = current_date - 5 + interval '12 hours'
+    where ref_id in (select id from sports_bets where group_id = g and game_id = 'demo-nfl-done');
+
   -- Group and member pages: bios, one nickname, and file sizes so the storage meter has something to show.
   update profiles p set bio = b from (values (jay, 'Holds the keys. Usually.'), (kim, 'Takes the photos'), (lee, 'It is always my birthday'), (mx, 'Knows a shortcut')) v(id, b) where p.id = v.id;
   update group_members set nickname = 'Kimbo' where group_id = g and user_id = kim;
