@@ -468,6 +468,7 @@ begin
       (lee, array['Opening ceremony', 'It was a jar lid', 'Nobody knows who won. Everybody says it was them.']),
       (mx, array['The podium was a bookshelf', 'Opening ceremony', 'It was a jar lid'])) v(who, kept)
     where m.lore_id = olympics;
+  update lore set cover_id = (select id from memories where lore_id = trip and path = 'demo/trip.svg') where id = trip;
   perform reveal_lore(trip);
 
   -- Quotes.
