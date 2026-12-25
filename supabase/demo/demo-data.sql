@@ -382,7 +382,7 @@ declare
   g uuid;
   everyone uuid[];
   u uuid;
-  trip uuid; cabin uuid; baseball uuid; arcade uuid; karaoke uuid; roast uuid;
+  trip uuid; cabin uuid; olympics uuid; baseball uuid; arcade uuid; karaoke uuid; roast uuid;
   chars uuid; locs uuid; ideas uuid;
   c1 uuid; c2 uuid; c3 uuid; c4 uuid; l1 uuid; l2 uuid; l3 uuid;
   yr int := extract(year from current_date);
@@ -435,10 +435,27 @@ begin
   update group_members set nickname = 'Kimbo' where group_id = g and user_id = kim;
   update memories set bytes = 28000000 where group_id = g and kind = 'photo';
 
-  -- Voting: the trip has been revealed. On the cabin the four friends are done and every real account still has to swipe.
+  -- Voting: the trip has been revealed. On the cabin two friends are done, so your swipes are the third set and unlock the reveal.
+  -- The one-day olympics keep only 3 of 7 and need nobody else: all four friends are done.
   insert into memory_votes (memory_id, lore_id, user_id, keep)
-    select m.id, m.lore_id, f, not (m.caption = 'We made it' and f <> jay) and not (m.caption = 'Home for the weekend' and f = mx)
-    from memories m, unnest(array[jay, kim, lee, mx]) f where m.lore_id in (trip, cabin);
+    select m.id, m.lore_id, f, not (m.caption = 'We made it' and f <> jay) and not (m.caption = 'Home for the weekend' and f = kim)
+    from memories m, unnest(array[jay, kim, lee, mx]) f where m.lore_id = trip or (m.lore_id = cabin and f in (jay, kim));
+  olympics := (create_lore(g, 'big', 'Backyard Olympics', 'Seven events, zero athletes', current_date - 1, current_date - 1, everyone)).id;
+  insert into memories (lore_id, group_id, created_by, kind, caption, path, width, height, created_at) values
+    (olympics, g, kim, 'photo', 'The podium was a bookshelf', 'demo/podium.svg', 800, 600, now() - interval '30 hours'),
+    (olympics, g, mx, 'photo', 'Opening ceremony', 'demo/hose.svg', 600, 800, now() - interval '29 hours'),
+    (olympics, g, jay, 'words', 'Lee trained for a month for the egg race and dropped the egg at the start line.', null, null, null, now() - interval '28 hours'),
+    (olympics, g, lee, 'photo', 'Shot put', 'demo/melon.svg', 800, 600, now() - interval '27 hours'),
+    (olympics, g, kim, 'photo', 'It was a jar lid', 'demo/medal.svg', 600, 600, now() - interval '26 hours'),
+    (olympics, g, jay, 'photo', 'Lane markings', 'demo/cone.svg', 800, 600, now() - interval '25 hours'),
+    (olympics, g, mx, 'words', 'Nobody knows who won. Everybody says it was them.', null, null, null, now() - interval '24 hours');
+  insert into memory_votes (memory_id, lore_id, user_id, keep)
+    select m.id, olympics, v.who, m.caption = any (v.kept) from memories m, (values
+      (jay, array['The podium was a bookshelf', 'It was a jar lid', 'Shot put']),
+      (kim, array['The podium was a bookshelf', 'Opening ceremony', 'Lee trained for a month for the egg race and dropped the egg at the start line.']),
+      (lee, array['Opening ceremony', 'It was a jar lid', 'Nobody knows who won. Everybody says it was them.']),
+      (mx, array['The podium was a bookshelf', 'Opening ceremony', 'It was a jar lid'])) v(who, kept)
+    where m.lore_id = olympics;
   perform reveal_lore(trip);
 
   -- Quotes.
