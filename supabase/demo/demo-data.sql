@@ -390,8 +390,8 @@ declare
   g uuid;
   everyone uuid[];
   u uuid;
-  trip uuid; cabin uuid; baseball uuid; arcade uuid; karaoke uuid; roast uuid;
-  chars uuid; locs uuid;
+  trip uuid; cabin uuid; olympics uuid; baseball uuid; arcade uuid; karaoke uuid; roast uuid;
+  chars uuid; locs uuid; ideas uuid;
   c1 uuid; c2 uuid; c3 uuid; c4 uuid; l1 uuid; l2 uuid; l3 uuid;
   yr int := extract(year from current_date);
 begin
@@ -438,10 +438,32 @@ begin
     (roast, g, lee, 'words', 'Three flights of stairs. The couch did not fit. It lived in the hallway for a month.');
   insert into lore_fires (lore_id, group_id, user_id) values (baseball, g, jay), (baseball, g, kim), (baseball, g, lee), (arcade, g, kim), (karaoke, g, mx);
 
-  -- Voting: the trip has been revealed. On the cabin the four friends are done and every real account still has to swipe.
+  -- Group and member pages: bios, one nickname, and file sizes so the storage meter has something to show.
+  update profiles p set bio = b from (values (jay, 'Holds the keys. Usually.'), (kim, 'Takes the photos'), (lee, 'It is always my birthday'), (mx, 'Knows a shortcut')) v(id, b) where p.id = v.id;
+  update group_members set nickname = 'Kimbo' where group_id = g and user_id = kim;
+  update memories set bytes = 28000000 where group_id = g and kind = 'photo';
+
+  -- Voting: the trip has been revealed. On the cabin two friends are done, so your swipes are the third set and unlock the reveal.
+  -- The one-day olympics keep only 3 of 7 and need nobody else: all four friends are done.
   insert into memory_votes (memory_id, lore_id, user_id, keep)
-    select m.id, m.lore_id, f, not (m.caption = 'We made it' and f <> jay) and not (m.caption = 'Home for the weekend' and f = mx)
-    from memories m, unnest(array[jay, kim, lee, mx]) f where m.lore_id in (trip, cabin);
+    select m.id, m.lore_id, f, not (m.caption = 'We made it' and f <> jay) and not (m.caption = 'Home for the weekend' and f = kim)
+    from memories m, unnest(array[jay, kim, lee, mx]) f where m.lore_id = trip or (m.lore_id = cabin and f in (jay, kim));
+  olympics := (create_lore(g, 'big', 'Backyard Olympics', 'Seven events, zero athletes', current_date - 1, current_date - 1, everyone)).id;
+  insert into memories (lore_id, group_id, created_by, kind, caption, path, width, height, created_at) values
+    (olympics, g, kim, 'photo', 'The podium was a bookshelf', 'demo/podium.svg', 800, 600, now() - interval '30 hours'),
+    (olympics, g, mx, 'photo', 'Opening ceremony', 'demo/hose.svg', 600, 800, now() - interval '29 hours'),
+    (olympics, g, jay, 'words', 'Lee trained for a month for the egg race and dropped the egg at the start line.', null, null, null, now() - interval '28 hours'),
+    (olympics, g, lee, 'photo', 'Shot put', 'demo/melon.svg', 800, 600, now() - interval '27 hours'),
+    (olympics, g, kim, 'photo', 'It was a jar lid', 'demo/medal.svg', 600, 600, now() - interval '26 hours'),
+    (olympics, g, jay, 'photo', 'Lane markings', 'demo/cone.svg', 800, 600, now() - interval '25 hours'),
+    (olympics, g, mx, 'words', 'Nobody knows who won. Everybody says it was them.', null, null, null, now() - interval '24 hours');
+  insert into memory_votes (memory_id, lore_id, user_id, keep)
+    select m.id, olympics, v.who, m.caption = any (v.kept) from memories m, (values
+      (jay, array['The podium was a bookshelf', 'It was a jar lid', 'Shot put']),
+      (kim, array['The podium was a bookshelf', 'Opening ceremony', 'Lee trained for a month for the egg race and dropped the egg at the start line.']),
+      (lee, array['Opening ceremony', 'It was a jar lid', 'Nobody knows who won. Everybody says it was them.']),
+      (mx, array['The podium was a bookshelf', 'Opening ceremony', 'It was a jar lid'])) v(who, kept)
+    where m.lore_id = olympics;
   perform reveal_lore(trip);
 
   -- Quotes.
@@ -449,7 +471,13 @@ begin
     (g, kim, 'I''m not lost, I''m early for somewhere else.', mx, null, current_date - 38, trip),
     (g, jay, 'If it''s on fire it''s cooked.', lee, null, current_date - 5, cabin),
     (g, mx, 'You guys are my last customers. Ever.', null, 'Karaoke guy', current_date - 75, karaoke),
-    (g, lee, 'I could beat a goose.', jay, null, current_date - 11, null);
+    (g, lee, 'I could beat a goose.', jay, null, current_date - 11, null),
+    (g, jay, 'The goose had a plan. I did not have a plan.', jay, null, current_date - 10, null),
+    (g, jay, 'I don''t snore, I narrate.', kim, null, current_date - 5, cabin),
+    (g, kim, 'If we leave now we''ll only be two hours late, which is basically on time, which means we can still stop for tacos.', mx, null, current_date - 40, trip),
+    (g, lee, 'I have a system.', lee, null, current_date - 39, trip),
+    (g, mx, 'Lift with your legs. No, your other legs.', lee, null, current_date - 420, roast),
+    (g, jay, 'So who measured it?', null, 'Neighbor on two', current_date - 420, roast);
 
   -- Hall of Fame.
   select id into chars from hof_boards where group_id = g and kind = 'characters';
@@ -468,6 +496,13 @@ begin
   update hof_entries set photo_id = (select id from memories where path = 'demo/karaoke.svg' and lore_id = karaoke) where id = c2;
   update hof_entries set photo_id = (select id from memories where path = 'demo/cabin.svg' and lore_id = cabin) where id = l2;
   update hof_entries set photo_id = (select id from memories where path = 'demo/road.svg' and lore_id = trip) where id = l1;
+  update hof_entries set photo_id = (select id from memories where path = 'demo/cards.svg' and lore_id = trip) where id = c3;
+  insert into hof_boards (group_id, name, created_by) values (g, 'Worst ideas', mx) returning id into ideas;
+  insert into hof_entries (board_id, group_id, name, why, photo_id, created_by) values
+    (ideas, g, 'Frying pan bat', 'It dented. We kept going.', (select id from memories where path = 'demo/pan.svg' and lore_id = baseball), mx),
+    (ideas, g, 'Couch up the stairs', 'Nobody measured', null, lee);
+  insert into lore_tags (lore_id, entry_id, group_id)
+    select case name when 'Frying pan bat' then baseball else roast end, id, g from hof_entries where board_id = ideas;
   insert into lore_tags (lore_id, entry_id, group_id) values (trip, c1, g), (trip, c3, g), (trip, l1, g), (cabin, l2, g), (cabin, c4, g), (karaoke, c2, g), (roast, l3, g);
   perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
   perform set_hof_picks(chars, array[c1, c2, c3]); perform set_hof_picks(locs, array[l1, l2, l3]);
@@ -475,6 +510,7 @@ begin
   perform set_hof_picks(chars, array[c2, c1, c4]); perform set_hof_picks(locs, array[l2, l1]);
   perform set_config('request.jwt.claims', json_build_object('sub', lee)::text, true);
   perform set_hof_picks(chars, array[c1, c4, c2, c3]); perform set_hof_picks(locs, array[l1, l3, l2]);
+  perform set_hof_picks(ideas, array(select id from hof_entries where board_id = ideas order by name desc));
 
   -- Awards: this year is up for the vote (friends have voted), last year is done.
   perform start_award_season(g, yr - 1);
