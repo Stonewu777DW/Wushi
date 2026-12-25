@@ -5,6 +5,7 @@ import { Tabs } from 'expo-router/js-tabs';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../../lib/Text';
 import { takeJustSignedUp } from '../../lib/account';
+import { GroupIcon } from '../../lib/GroupIcon';
 import { useActiveGroup } from '../../lib/activeGroup';
 import { openPendingInvite } from '../../lib/invite';
 import { useSession } from '../../lib/session';
@@ -23,7 +24,8 @@ function GroupSwitcher() {
   return (
     <Link href="/groups" asChild>
       <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, maxWidth: 220 }}>
-        <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '700' }}>{group?.name ?? 'Klore'}</Text>
+        {group?.icon_url && <View style={{ marginRight: 6 }}><GroupIcon group={group} size={26} /></View>}
+        <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '700', flexShrink: 1 }}>{group?.name ?? 'Klore'}</Text>
         <Icon name="chevron-down" size={16} color={colors.accent} />
       </Pressable>
     </Link>

@@ -7,6 +7,7 @@ import { Section, Tap } from '../../lib/Card';
 import { Text } from '../../lib/Text';
 import { WuCoin } from '../../lib/WuCoin';
 import { useActiveGroup, useGroupTheme } from '../../lib/activeGroup';
+import { revealSeen } from '../../lib/awards';
 import { formatDate, type Lore, type Quote } from '../../lib/klore';
 import { awardLabel, fetchAwards, fetchStandings } from '../../lib/leaderboard';
 import { useMediaUrl } from '../../lib/media';
@@ -47,8 +48,9 @@ async function fetchQuotes(groupId: string, userId: string): Promise<Quote[]> {
 }
 
 // Yearly awards first, then coin championships. Monthly coin wins share one row, so they never bury the rest.
-async function fetchTrophies(groupId: string, userId: string): Promise<Trophy[]> {
-  const [season, coins] = await Promise.all([
+// Wins of the newest season stay out until the viewer (me) has watched its reveal.
+async function fetchTrophies(groupId: string, userId: string, me: string): Promise<Trophy[]> {
+  const [season, latest, coins] = await Promise.all([
     supabase
       .from('season_awards')
       .select('id, name, year, winner:award_nominations!season_awards_winner_id_id_fkey!inner(member_id)')
@@ -56,22 +58,24 @@ async function fetchTrophies(groupId: string, userId: string): Promise<Trophy[]>
       .eq('winner.member_id', userId)
       .order('year', { ascending: false })
       .returns<{ id: string; name: string; year: number }[]>(),
+    supabase.from('award_seasons').select('group_id, year').eq('group_id', groupId).eq('phase', 'revealed').order('year', { ascending: false }).limit(1).maybeSingle(),
     fetchAwards(groupId),
   ]);
-  if (season.error) throw season.error;
+  if (season.error ?? latest.error) throw season.error ?? latest.error;
+  const spoiler = latest.data && !(await revealSeen(me, latest.data)) ? latest.data.year : null;
   const mine = coins.filter((a) => a.user_id === userId);
   const months = mine.filter((a) => a.kind === 'month');
   return [
-    ...season.data.map((a): Trophy => ({ key: a.id, icon: 'trophy', title: a.name, detail: String(a.year) })),
+    ...season.data.filter((a) => a.year !== spoiler).map((a): Trophy => ({ key: a.id, icon: 'trophy', title: a.name, detail: String(a.year) })),
     ...mine.filter((a) => a.kind === 'year').map((a): Trophy => ({ key: a.period_start, icon: 'trophy', title: 'Wushi champion', detail: a.period_start.slice(0, 4) })),
     ...(months.length ? [{ key: 'months', icon: 'medal' as const, title: months.length === 1 ? 'Won a Wushi month' : `Won ${months.length} Wushi months`, detail: awardLabel(months[0]) }] : []),
   ];
 }
 
 // null when the person isn't in this group (anymore).
-async function fetchMemberPage(groupId: string, userId: string): Promise<MemberPage | null> {
+async function fetchMemberPage(groupId: string, userId: string, me: string): Promise<MemberPage | null> {
   const [members, lore, quotes, trophies, all, month] = await Promise.all([
-    fetchMembers(groupId), fetchLore(groupId, userId), fetchQuotes(groupId, userId), fetchTrophies(groupId, userId),
+    fetchMembers(groupId), fetchLore(groupId, userId), fetchQuotes(groupId, userId), fetchTrophies(groupId, userId, me),
     fetchStandings(groupId, 'all'), fetchStandings(groupId, 'month'),
   ]);
   const member = members.find((m) => m.id === userId);
@@ -99,7 +103,8 @@ export default function MemberScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { group, loading } = useActiveGroup();
   const { coinName } = useGroupTheme();
-  const isMe = useSession().session!.user.id === id;
+  const me = useSession().session!.user.id;
+  const isMe = me === id;
   const [page, setPage] = useState<MemberPage | null>();
   const [error, setError] = useState<string | null>(null);
   const [allLore, setAllLore] = useState(false);
@@ -109,7 +114,7 @@ export default function MemberScreen() {
     useCallback(() => {
       if (!groupId) return;
       let live = true;
-      fetchMemberPage(groupId, id).then(
+      fetchMemberPage(groupId, id, me).then(
         (p) => {
           if (!live) return;
           setPage(p);
@@ -120,7 +125,7 @@ export default function MemberScreen() {
       return () => {
         live = false;
       };
-    }, [groupId, id]),
+    }, [groupId, id, me]),
   );
 
   if (error) return <View style={ui.screen}><Text style={ui.error}>{error}</Text></View>;

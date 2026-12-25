@@ -177,7 +177,7 @@ language sql stable security definer set search_path = public as $$
   where p.lore_id = l and is_member(p.group_id);
 $$;
 
--- Keeps the top memories: 3 for a one-day event, 10 for a trip. Needs 3 people done, so one busy friend can't block it.
+-- Keeps the top memories that at least half the voters kept: up to 3 for a one-day event, 10 for a trip. Needs 3 people done, so one busy friend can't block it.
 create function reveal_lore(l uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare e lore; best uuid;
@@ -193,7 +193,7 @@ begin
     from memories m join memory_votes v on v.memory_id = m.id
     where m.lore_id = l
     group by m.id
-    having bool_or(v.keep)
+    having count(*) filter (where v.keep) * 2 >= count(*)
   )
   update memories set core = true from ranked
     where memories.id = ranked.id and place <= case when e.starts_on = e.ends_on then 3 else 10 end;
@@ -644,4 +644,5 @@ create policy "change award vote" on award_votes for update to authenticated usi
 create policy "own push subscriptions" on push_subscriptions for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 revoke execute on function create_lore, set_lore_people, reveal_lore, vote_progress, lore_coin_results, set_hof_picks,
-  start_award_season, advance_award_season, award_voters, create_recovery_code, recovery_code_made from anon;
+  start_award_season, advance_award_season, award_voters, create_recovery_code, recovery_code_made, member_name
+  from public, anon;
