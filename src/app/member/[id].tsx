@@ -149,7 +149,6 @@ export default function MemberScreen() {
         <Avatar url={member.avatar_url} name={member.name} size={112} ring={colors.accent} />
         <Text style={[ui.title, { marginTop: 8, textAlign: 'center' }]}>{member.name}</Text>
         <Text style={ui.muted}>@{member.username}{group?.owner_id === id ? ', owner of the group' : ''}</Text>
-        {member.bio && <Text style={{ textAlign: 'center', marginTop: 4 }}>{member.bio}</Text>}
         {isMe && <Tap href={`/profile?group=${groupId}`} style={[ui.pill, { marginTop: 8 }]}><Text style={ui.link}>Edit profile</Text></Tap>}
       </View>
 

@@ -18,7 +18,7 @@ import { colors, placeholder, ui } from '../lib/ui';
 import { YahooFantasy } from '../lib/YahooFantasy';
 
 type Status = { text: string; failed?: boolean } | null;
-type GroupProfile = { nickname: string | null; avatar_url: string | null; bio: string | null };
+type GroupProfile = { nickname: string | null; avatar_url: string | null };
 
 // The main profile, then one for each group. What a group's leaves empty comes from the main one.
 // ?group=<id> opens on that group's.
@@ -76,7 +76,7 @@ function MainProfile({ profile, onChange }: { profile: Profile; onChange: (p: Pr
     const backup = contact?.trim() ? parseContact(contact) : null;
     if (contact?.trim() && !backup) return fail({ message: BAD_CONTACT });
     const [saved, contactError] = await Promise.all([
-      supabase.from('profiles').update({ display_name: profile.display_name?.trim() || null, birthday: day, bio: profile.bio?.trim() || null }).eq('id', profile.id),
+      supabase.from('profiles').update({ display_name: profile.display_name?.trim() || null, birthday: day }).eq('id', profile.id),
       contact !== null ? saveContact(profile.id, backup) : null,
     ]);
     const error = saved.error ?? contactError;
@@ -99,7 +99,6 @@ function MainProfile({ profile, onChange }: { profile: Profile; onChange: (p: Pr
       />
       <Field label="Name" placeholder={profile.username} maxLength={40} value={profile.display_name ?? ''} onChangeText={(display_name) => edit({ display_name })} />
       <Field label="Birthday" placeholder="month/day" maxLength={5} value={birthday} onChangeText={(text) => { setBirthday(text); setStatus(null); }} />
-      <Field label="Bio" placeholder="One line about you" multiline maxLength={160} value={profile.bio ?? ''} onChangeText={(bio) => edit({ bio })} />
       {contact !== null && (
         <Field label="Email or phone" accessibilityLabel="Email or phone, only you see it" placeholder="Only you see this" autoCapitalize="none" autoCorrect={false}
           autoComplete="email" maxLength={254} value={contact} onChangeText={(text) => { setContact(text); setStatus(null); }} />
@@ -124,7 +123,7 @@ function InGroup({ group, main }: { group: Group; main: Profile }) {
   const fail = (e: { message: string }) => setStatus({ text: e.message, failed: true });
 
   useEffect(() => {
-    supabase.from('group_members').select('nickname, avatar_url, bio').eq('group_id', group.id).eq('user_id', main.id).single<GroupProfile>()
+    supabase.from('group_members').select('nickname, avatar_url').eq('group_id', group.id).eq('user_id', main.id).single<GroupProfile>()
       .then(({ data, error }) => (error ? fail(error) : setMine(data)));
   }, [group.id, main.id]);
 
@@ -141,7 +140,7 @@ function InGroup({ group, main }: { group: Group; main: Profile }) {
     edit({ avatar_url });
   }
   async function save() {
-    const { error } = await update({ nickname: mine!.nickname?.trim() || null, bio: mine!.bio?.trim() || null });
+    const { error } = await update({ nickname: mine!.nickname?.trim() || null });
     if (error) return fail(error);
     setStatus({ text: 'Saved' });
   }
@@ -159,7 +158,6 @@ function InGroup({ group, main }: { group: Group; main: Profile }) {
         <Tap onPress={() => void savePhoto(null).catch(fail)} style={{ alignItems: 'center' }}><Text style={ui.link}>Use general photo</Text></Tap>
       )}
       <Field label="Name" placeholder={main.display_name || main.username} maxLength={24} value={mine.nickname ?? ''} onChangeText={(nickname) => edit({ nickname })} />
-      <Field label="Bio" placeholder={main.bio || 'One line about you'} multiline maxLength={160} value={mine.bio ?? ''} onChangeText={(bio) => edit({ bio })} />
       <SubmitButton label="Save" onPress={save} />
       <Outcome status={status} />
     </>
@@ -188,11 +186,11 @@ function Photo({ url, name, username, save, onError }: { url: string | null; nam
   );
 }
 
-function Field({ label, multiline, ...input }: TextInputProps & { label: string }) {
+function Field({ label, ...input }: TextInputProps & { label: string }) {
   return (
     <View style={{ gap: 8 }}>
       <Text style={{ fontWeight: '700' }}>{label}</Text>
-      <TextInput accessibilityLabel={label} placeholderTextColor={placeholder} multiline={multiline} {...input} style={[ui.input, multiline && { minHeight: 80 }]} />
+      <TextInput accessibilityLabel={label} placeholderTextColor={placeholder} {...input} style={ui.input} />
     </View>
   );
 }

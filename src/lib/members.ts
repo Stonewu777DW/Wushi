@@ -3,24 +3,24 @@ import { useFocusEffect } from 'expo-router';
 import { useActiveGroup } from './activeGroup';
 import { supabase } from './supabase';
 
-export type Member = { id: string; name: string; username: string; avatar_url: string | null; bio: string | null };
+export type Member = { id: string; name: string; username: string; avatar_url: string | null };
 
 // What lore needs to show someone. Every Member is one.
 export type Person = Pick<Member, 'id' | 'name' | 'avatar_url'>;
 
-type Row = { nickname: string | null; avatar_url: string | null; bio: string | null; profiles: { id: string; username: string; display_name: string | null; avatar_url: string | null; bio: string | null } };
+type Row = { nickname: string | null; avatar_url: string | null; profiles: { id: string; username: string; display_name: string | null; avatar_url: string | null } };
 
 // Who is in the group now, for pickers, lists and counts. As their profile in this group says; what they left empty there comes from the main one.
 export async function fetchMembers(groupId: string): Promise<Member[]> {
   const { data, error } = await supabase
     .from('group_members')
-    .select('nickname, avatar_url, bio, profiles(id, username, display_name, avatar_url, bio)')
+    .select('nickname, avatar_url, profiles(id, username, display_name, avatar_url)')
     .eq('group_id', groupId)
     .order('joined_at')
     .returns<Row[]>();
   if (error) throw error;
-  return data.map(({ nickname, avatar_url, bio, profiles: p }) => ({
-    id: p.id, username: p.username, name: nickname ?? p.display_name ?? p.username, avatar_url: avatar_url ?? p.avatar_url, bio: bio ?? p.bio,
+  return data.map(({ nickname, avatar_url, profiles: p }) => ({
+    id: p.id, username: p.username, name: nickname ?? p.display_name ?? p.username, avatar_url: avatar_url ?? p.avatar_url,
   }));
 }
 

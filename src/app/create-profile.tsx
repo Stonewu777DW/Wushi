@@ -21,7 +21,6 @@ export default function CreateProfileScreen() {
   const [uploading, setUploading] = useState(false);
   const [name, setName] = useState('');
   const [birthday, setBirthday] = useState('');
-  const [bio, setBio] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   async function pick() {
@@ -39,7 +38,7 @@ export default function CreateProfileScreen() {
   async function save() {
     const day = birthday.trim() ? parseBirthday(birthday) : null;
     if (birthday.trim() && !day) return setError(BAD_BIRTHDAY);
-    const { error } = await supabase.from('profiles').update({ display_name: name.trim() || null, birthday: day, bio: bio.trim() || null, avatar_url: photo }).eq('id', user.id);
+    const { error } = await supabase.from('profiles').update({ display_name: name.trim() || null, birthday: day, avatar_url: photo }).eq('id', user.id);
     if (error) return setError(error.message);
     await finishSetup();
   }
@@ -63,8 +62,6 @@ export default function CreateProfileScreen() {
         <Text style={ui.muted}>@{username}</Text>
         <TextInput style={styles.field} accessibilityLabel="Birthday, month/day" placeholderTextColor={placeholder} placeholder="Birthday, month/day"
           maxLength={5} value={birthday} onChangeText={setBirthday} />
-        <TextInput style={styles.field} accessibilityLabel="Bio" placeholderTextColor={placeholder} placeholder="One line about you"
-          maxLength={160} value={bio} onChangeText={setBio} />
       </View>
 
       {error && <Text style={ui.error}>{error}</Text>}
