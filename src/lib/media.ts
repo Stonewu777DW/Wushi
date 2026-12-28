@@ -10,6 +10,7 @@ const BUCKET = 'lore';
 const THUMB_WIDTH = 1200;
 export const MAX_VIDEO_SECONDS = 15;
 const MAX_BYTES = 50 * 1024 * 1024; // the bucket's limit
+export const STORAGE_LIMIT = 500 * 1024 * 1024; // per group, enforced by the upload policy in migration 0017
 
 export type PickedMedia = { kind: 'photo' | 'video'; uri: string; width: number; height: number; mimeType: string; bytes: number };
 
@@ -38,6 +39,7 @@ export async function pickMedia(limit: number): Promise<PickedMedia[]> {
 async function put(path: string, uri: string, contentType: string) {
   const body = await (await fetch(uri)).arrayBuffer();
   const { error } = await supabase.storage.from(BUCKET).upload(path, body, { contentType });
+  if (error?.message.includes('row-level security')) throw new Error("This group's storage is full.");
   if (error) throw error;
 }
 

@@ -39,6 +39,18 @@ set encrypted_password = extensions.crypt('new-password', extensions.gen_salt('b
 where email = lower('username') || '@users.wushi.app';
 ```
 
+### Backups
+
+`.github/workflows/backup.yml` copies the database (accounts included), photos and videos every Monday, encrypts the copy and keeps the newest 8 as releases of this repo. It refuses to run while the repo is public. Setup: add the repo secret `BACKUP_PASSPHRASE` (20+ characters) and keep the same value in a password manager, because without it no backup can be opened. It also uses `SUPABASE_ACCESS_TOKEN` (below).
+
+To restore into a new, empty Supabase project:
+
+1. Run `supabase/migrations/*.sql` in order. Use the migrations from the time of the backup, and don't run the demo data.
+2. Download the backup from Releases and open it (it asks for the passphrase): `gpg -d backup-<date>.tar.gz.gpg | tar xz`
+3. Load the data: `psql "<session pooler connection string>" -v ON_ERROR_STOP=1 -1 -f backup/data.sql`
+4. Put the files back. The upload guesses each file's type and the buckets refuse a wrong guess, so first run `update storage.buckets set allowed_mime_types = null;` and afterwards the two `update storage.buckets` statements from migration `0017`: `for b in avatars lore; do supabase storage cp --experimental --remote=<project ref> -r "backup/files/$b" ss:///; done`
+5. Redo the parts kept outside the database copy: the Vault secrets and cron jobs below, and the edge functions. Profile and group picture links still name the old project, so replace its address in `profiles.avatar_url` and `groups.icon_url`.
+
 ### Sports lines and auto-settlement
 
 The app is the house for sports bets on NFL, NBA, MLB and NHL. `supabase/functions/sync-sports` pulls games and lines (moneyline, spread, total; DraftKings when listed) and final scores from [The Odds API](https://the-odds-api.com), then settles open bets. To add a league, add its Odds API key to `SPORTS` in `src/lib/sports.ts` and in the function (leagues that can draw, like soccer, need a `draw` outcome first).

@@ -9,14 +9,12 @@ import { GroupIcon } from '../../lib/GroupIcon';
 import { InviteBox } from '../../lib/InviteBox';
 import { Text } from '../../lib/Text';
 import { useActiveGroup } from '../../lib/activeGroup';
+import { STORAGE_LIMIT } from '../../lib/media';
 import { fetchMembers, type Member } from '../../lib/members';
 import { useSession } from '../../lib/session';
 import { supabase } from '../../lib/supabase';
 import type { Group } from '../../lib/types';
 import { colors, ui } from '../../lib/ui';
-
-// Shown on the meter only, nothing enforces it yet. 1 GB is what the free Supabase plan holds.
-const STORAGE_LIMIT = 1024 ** 3;
 
 const formatBytes = (bytes: number) => (bytes >= 1024 ** 3 ? `${Number((bytes / 1024 ** 3).toFixed(1))} GB` : `${Math.round(bytes / 1024 ** 2)} MB`);
 

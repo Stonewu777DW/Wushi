@@ -17,6 +17,7 @@ begin
 end $$;
 create function pg_temp.ok(passed boolean, what text) returns void language plpgsql as $$
 begin if passed is not true then raise exception 'failed: %', what; end if; end $$;
+do $$ begin execute format('grant execute on all functions in schema %s to anon, authenticated', pg_my_temp_schema()::regnamespace); end $$;
 
 insert into t select replace(username, 'demo_', ''), id from profiles;
 insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), 'x', '{"username": "outsider"}');
@@ -385,6 +386,31 @@ select pg_temp.fails('select * from recovery_contacts', 'permission denied');
 
 -- Signed out, sign in can tell a wrong username from a wrong password.
 select pg_temp.ok(username_exists(' Demo_Kim ') and not username_exists('nobody_here'), 'username check ignores case and spaces');
+reset role;
+
+-- Security (0017). Signed out: two functions and no more, now and for functions added later.
+create function public.added_later() returns int language sql as 'select 1';
+select pg_temp.ok((select array_agg(proname::text order by proname) = '{preview_invite,reset_password}' from pg_proc
+  where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute')), 'what signed-out callers can run');
+select pg_temp.ok(has_function_privilege('authenticated', 'added_later()', 'execute')
+  and not has_function_privilege('authenticated', 'settle_parlays()', 'execute'), 'signed-in callers keep theirs, internals stay closed');
+
+-- Usernames are fixed and unique whatever the capitals.
+set local role authenticated;
+select pg_temp.act('demo_kim');
+select pg_temp.fails('update profiles set username = ''someone''', 'permission denied');
+update profiles set display_name = 'Kimmy', bio = null, avatar_url = null where id = auth.uid();
+reset role;
+select pg_temp.fails('insert into auth.users (email, raw_user_meta_data) values (''y'', ''{"username": "DEMO_KIM"}'')', 'duplicate key');
+
+-- Uploads stop once a person's pictures or a group's files reach the limit.
+set local role authenticated;
+insert into storage.objects (bucket_id, name, metadata) values ('avatars', auth.uid() || '/1.jpg', '{"size": 26214400}');
+select pg_temp.fails('insert into storage.objects (bucket_id, name) values (''avatars'', auth.uid() || ''/2.jpg'')', 'row-level security');
+insert into storage.objects (bucket_id, name, metadata) values ('lore', format('%s/%s/1.mp4', pg_temp.id('g'), auth.uid()), '{"size": 524287999}');
+insert into storage.objects (bucket_id, name, metadata) values ('lore', format('%s/%s/2.mp4', pg_temp.id('g'), auth.uid()), '{"size": 1}');
+select pg_temp.act('demo_lee');
+select pg_temp.fails(format('insert into storage.objects (bucket_id, name) values (''lore'', ''%s/%s/3.mp4'')', pg_temp.id('g'), pg_temp.id('lee')), 'row-level security');
 reset role;
 rollback;
 \echo klore rules ok
