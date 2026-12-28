@@ -8,7 +8,7 @@ import { Section } from '../../../lib/Card';
 import { today, votingOpen } from '../../../lib/klore';
 import { datesWithYear, deleteLore, fetchLore, fetchTopWinner, fetchVoteProgress, messageOf, MIN_PEOPLE, setPeople, SMALL_LORE_FILES, updateLore, type Draft, type LorePage } from '../../../lib/lore';
 import { DateField, datesOk, label, MemoryTray, PeoplePicker, readyDrafts, saveDrafts } from '../../../lib/LoreForms';
-import { FireButton, MemoryTile, Picture } from '../../../lib/LoreMedia';
+import { MemoryTile, Picture } from '../../../lib/LoreMedia';
 import { LoreQuotes } from '../../../lib/LoreQuotes';
 import { LoreTags } from '../../../lib/LoreTags';
 import { useMembers, type Member } from '../../../lib/members';
@@ -80,11 +80,8 @@ export default function LoreScreen() {
 
   const title = (
     <View style={{ padding: 16, gap: 4 }}>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Text accessibilityRole="header" style={{ flex: 1, fontSize: big ? 34 : 28, lineHeight: big ? 38 : 33, fontWeight: '800', letterSpacing: -1 }}>{lore.title}</Text>
-        {!big && <FireButton key={lore.fires.map((f) => f.user_id).join()} lore={lore} me={me} fires={lore.fires} />}
-      </View>
-      <Text style={{ fontSize: 15 }}>{datesWithYear(lore)}, {lore.people.length} of you{lore.starts_on > today() ? '' : ' there'}</Text>
+      <Text accessibilityRole="header" style={{ fontSize: big ? 34 : 28, lineHeight: big ? 38 : 33, fontWeight: '800', letterSpacing: -1 }}>{lore.title}</Text>
+      <Text style={{ fontSize: 15 }}>{datesWithYear(lore)}</Text>
     </View>
   );
 

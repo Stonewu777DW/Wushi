@@ -41,6 +41,7 @@ const EDGE = 24; // phone browsers have their own back swipe from the edge
 
 // Something under the finger that uses sideways moves itself: the field being typed in, the voting pile, or a row that still scrolls that way.
 function taken(from: Element, page: Element, dx: number) {
+  if (from.closest('[data-swipe=own]')) return true; // a card's photos: past the last one, stay on the card
   for (let el: Element | null = from; el && el !== page; el = el.parentElement) {
     const style = getComputedStyle(el);
     if (el === document.activeElement || style.touchAction === 'none') return true;

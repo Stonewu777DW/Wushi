@@ -5,10 +5,9 @@ import { Text } from '../../lib/Text';
 import { useActiveGroup } from '../../lib/activeGroup';
 import { AvatarStack } from '../../lib/Avatar';
 import { Tap } from '../../lib/Card';
-import { fetchMoments, fetchTimeline, messageOf, type TimelineLore } from '../../lib/lore';
+import { fetchTimeline, messageOf, type TimelineLore } from '../../lib/lore';
 import { useMembers } from '../../lib/members';
 import { QuotesView } from '../../lib/QuotesView';
-import { useSession } from '../../lib/session';
 import { BigLore, SmallLore } from '../../lib/TimelineItems';
 import { colors, ui } from '../../lib/ui';
 
@@ -56,8 +55,7 @@ export default function TimelineScreen() {
 }
 
 function Timeline({ groupId }: { groupId: string }) {
-  const me = useSession().session!.user.id;
-  const [data, setData] = useState<{ lore: TimelineLore[]; more: boolean; moments: Set<string> } | null>(null);
+  const [data, setData] = useState<{ lore: TimelineLore[]; more: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const limit = useRef(PAGE);
   const loading = useRef(false);
@@ -65,8 +63,7 @@ function Timeline({ groupId }: { groupId: string }) {
   const load = useCallback(async () => {
     loading.current = true;
     try {
-      const [timeline, moments] = await Promise.all([fetchTimeline(groupId, limit.current), fetchMoments(groupId)]);
-      setData({ ...timeline, moments });
+      setData(await fetchTimeline(groupId, limit.current));
       setError(null);
     } catch (e) {
       setError(messageOf(e));
@@ -83,7 +80,7 @@ function Timeline({ groupId }: { groupId: string }) {
     );
   }
 
-  const { lore, more, moments } = data;
+  const { lore, more } = data;
   const yearOf = (l: TimelineLore) => l.starts_on.slice(0, 4);
   return (
     <FlatList
@@ -109,7 +106,7 @@ function Timeline({ groupId }: { groupId: string }) {
         return (
           <>
             {first && <Text accessibilityRole="header" style={{ fontSize: 34, fontWeight: '800', letterSpacing: -1, paddingHorizontal: 16, paddingTop: index ? 28 : 4, paddingBottom: 12 }}>{yearOf(item)}</Text>}
-            {item.size === 'big' ? <BigLore lore={item} /> : <SmallLore lore={item} me={me} moment={moments.has(item.id)} first={first} />}
+            {item.size === 'big' ? <BigLore lore={item} /> : <SmallLore lore={item} />}
           </>
         );
       }}

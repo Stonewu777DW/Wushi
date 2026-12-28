@@ -7,52 +7,37 @@ export const MIN_PEOPLE = 3;
 export const SMALL_LORE_FILES = 10;
 
 const MEMORIES = 'memories!memories_lore_id_group_id_fkey';
-export type Shot = Pick<Memory, 'id' | 'kind' | 'caption' | 'path' | 'thumb_path'>;
-const SHOT = 'id, kind, caption, path, thumb_path';
+export type Shot = Pick<Memory, 'id' | 'kind' | 'caption' | 'path' | 'thumb_path' | 'core'>;
+const SHOT = 'id, kind, caption, path, thumb_path, core';
 type Count = [{ count: number }];
 
 export type TimelineLore = Lore & {
   people: { user_id: string }[];
-  fires: { user_id: string }[];
-  cover: Shot | null;
-  shots: Shot[]; // the first few memories, pictures before words
-  total: Count;
-  core: Count;
+  shots: Shot[]; // pictures before words
 };
 
 // Newest first. Asks for one more than limit, to know whether there is more.
 export async function fetchTimeline(groupId: string, limit: number): Promise<{ lore: TimelineLore[]; more: boolean }> {
   const { data, error } = await supabase
     .from('lore')
-    .select(`*, people:lore_people(user_id), fires:lore_fires(user_id), cover:memories!lore_cover_id_id_fkey(${SHOT}), shots:${MEMORIES}(${SHOT}), total:${MEMORIES}(count), core:${MEMORIES}(count)`)
+    .select(`*, people:lore_people(user_id), shots:${MEMORIES}(${SHOT})`)
     .eq('group_id', groupId)
-    .eq('core.core', true)
     .order('starts_on', { ascending: false })
     .order('created_at', { ascending: false })
     .order('kind', { referencedTable: 'shots' }) // photo, video, words
     .order('created_at', { referencedTable: 'shots' })
-    .limit(3, { referencedTable: 'shots' })
     .limit(limit + 1)
     .returns<TimelineLore[]>();
   if (error) throw error;
   return { lore: data.slice(0, limit), more: data.length > limit };
 }
 
-// The winning small lore of each finished month.
-export async function fetchMoments(groupId: string): Promise<Set<string>> {
-  const now = new Date();
-  const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-  const { data, error } = await supabase.from('moments_of_month').select('lore_id').eq('group_id', groupId).lt('month', thisMonth).returns<{ lore_id: string }[]>();
-  if (error) throw error;
-  return new Set(data.map((m) => m.lore_id));
-}
-
-export type LorePage = Lore & { people: { user_id: string }[]; fires: { user_id: string }[]; memories: Memory[]; stories: Story[] };
+export type LorePage = Lore & { people: { user_id: string }[]; memories: Memory[]; stories: Story[] };
 
 export async function fetchLore(id: string): Promise<LorePage | null> {
   const { data, error } = await supabase
     .from('lore')
-    .select(`*, people:lore_people(user_id), fires:lore_fires(user_id), memories:${MEMORIES}(*), stories(*)`)
+    .select(`*, people:lore_people(user_id), memories:${MEMORIES}(*), stories(*)`)
     .eq('id', id)
     .order('created_at', { referencedTable: 'memories' })
     .order('created_at', { referencedTable: 'stories' })
@@ -148,13 +133,6 @@ export async function saveStory(l: Pick<Lore, 'id' | 'group_id'>, memoryId: stri
   const { error } = !mine
     ? await stories.insert({ lore_id: l.id, group_id: l.group_id, memory_id: memoryId, body: text })
     : text ? await stories.update({ body: text }).eq('id', mine.id) : await stories.delete().eq('id', mine.id);
-  if (error) throw error;
-}
-
-export async function setFire(l: Pick<Lore, 'id' | 'group_id'>, userId: string, on: boolean) {
-  const { error } = on
-    ? await supabase.from('lore_fires').insert({ lore_id: l.id, group_id: l.group_id })
-    : await supabase.from('lore_fires').delete().eq('lore_id', l.id).eq('user_id', userId);
   if (error) throw error;
 }
 

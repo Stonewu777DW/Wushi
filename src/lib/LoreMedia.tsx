@@ -1,12 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Image, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from './Text';
 import type { Shot } from './lore';
-import { setFire } from './lore';
-import type { Lore } from './klore';
 import { useMediaUrl } from './media';
-import { colors, ui } from './ui';
+import { colors } from './ui';
 
 // The small copy of a photo or video, filling its box. Children sit on top of it.
 export function Picture({ shot, style, children }: { shot: Pick<Shot, 'kind' | 'path' | 'thumb_path' | 'caption'>; style: StyleProp<ViewStyle>; children?: ReactNode }) {
@@ -35,43 +33,5 @@ export function MemoryTile({ memory, onPress, style, large }: { memory: Shot; on
         </View>
       ) : <Picture shot={memory} style={style} />}
     </Pressable>
-  );
-}
-
-// Fire on small lore. Shows the tap at once and takes it back if saving fails.
-export function FireButton({ lore, me, fires }: { lore: Pick<Lore, 'id' | 'group_id' | 'title'>; me: string; fires: { user_id: string }[] }) {
-  const [on, setOn] = useState(fires.some((f) => f.user_id === me));
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const count = fires.filter((f) => f.user_id !== me).length + (on ? 1 : 0);
-
-  async function toggle() {
-    if (busy) return;
-    setBusy(true);
-    setFailed(false);
-    setOn(!on);
-    try {
-      await setFire(lore, me, !on);
-    } catch {
-      setOn(on);
-      setFailed(true);
-    }
-    setBusy(false);
-  }
-
-  return (
-    <View style={{ alignItems: 'flex-end' }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ selected: on }}
-        accessibilityLabel={`${on ? 'Take back fire' : 'Fire'}: ${lore.title}, ${count}`}
-        onPress={toggle}
-        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, minWidth: 44, height: 44, marginVertical: -9 }}
-      >
-        <Icon name="fire" size={22} color={on ? colors.accent : colors.muted} />
-        {count > 0 && <Text style={[ui.number, { fontSize: 14, color: on ? colors.accent : colors.muted }]}>{count}</Text>}
-      </Pressable>
-      {failed && <Text style={[ui.error, { fontSize: 12 }]}>Not saved</Text>}
-    </View>
   );
 }

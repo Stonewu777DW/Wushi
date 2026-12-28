@@ -99,10 +99,9 @@ export function MemoryViewer({ lore, memories, start, me, nameOf, onChanged, onC
 
   return (
     <Overlay onClose={onClose}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, paddingVertical: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 8, paddingRight: 16, paddingVertical: 8 }}>
         <CloseButton onPress={onClose} />
-        <Text style={[ui.muted, ui.number]}>{index + 1} of {memories.length}</Text>
-        <View style={{ width: 40 }} />
+        <Text style={[ui.muted, ui.number]}>{index + 1}/{memories.length}</Text>
       </View>
       <ScrollView key={memory.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
         <View

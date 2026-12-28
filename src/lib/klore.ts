@@ -62,11 +62,14 @@ const parse = (date: string) => {
 export const formatDate = (date: string, options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) =>
   parse(date).toLocaleDateString(undefined, options);
 
-// "Dec 21", "Dec 11 to 14", "Dec 30 to Jan 2".
+const ordinal = (n: number) => `${n}${n > 10 && n < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+export const formatDay = (date: string) => `${formatDate(date, { month: 'short' })} ${ordinal(Number(date.slice(8)))}`;
+
+// "Dec 21st", "Dec 11th - 14th", "Nov 29th - Dec 2nd".
 export function formatDates({ starts_on, ends_on }: Pick<Lore, 'starts_on' | 'ends_on'>) {
-  if (starts_on === ends_on) return formatDate(starts_on);
+  if (starts_on === ends_on) return formatDay(starts_on);
   const sameMonth = starts_on.slice(0, 7) === ends_on.slice(0, 7);
-  return `${formatDate(starts_on)} to ${sameMonth ? Number(ends_on.slice(8)) : formatDate(ends_on)}`;
+  return `${formatDay(starts_on)} - ${sameMonth ? ordinal(Number(ends_on.slice(8))) : formatDay(ends_on)}`;
 }
 
 // Today in the user's own time zone, as the database stores dates.

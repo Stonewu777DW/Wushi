@@ -442,7 +442,6 @@ begin
   roast := (create_lore(g, 'small', 'The Great Couch Move', null, current_date - 420, null, array[jay, lee, mx])).id;
   insert into memories (lore_id, group_id, created_by, kind, caption) values
     (roast, g, lee, 'words', 'Three flights of stairs. The couch did not fit. It lived in the hallway for a month.');
-  insert into lore_fires (lore_id, group_id, user_id) values (baseball, g, jay), (baseball, g, kim), (baseball, g, lee), (arcade, g, kim), (karaoke, g, mx);
 
   -- The finished football game settled during the cabin weekend, so that event has a coin winner.
   update settlements set settled_at = current_date - 5 + interval '12 hours'
