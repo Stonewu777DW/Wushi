@@ -388,9 +388,9 @@ select pg_temp.fails('select * from recovery_contacts', 'permission denied');
 select pg_temp.ok(username_exists(' Demo_Kim ') and not username_exists('nobody_here'), 'username check ignores case and spaces');
 reset role;
 
--- Security (0017). Signed out: two functions and no more, now and for functions added later.
+-- Security (0017). Signed out: these functions and no more, now and for functions added later.
 create function public.added_later() returns int language sql as 'select 1';
-select pg_temp.ok((select array_agg(proname::text order by proname) = '{preview_invite,reset_password}' from pg_proc
+select pg_temp.ok((select array_agg(proname::text order by proname) = '{preview_invite,recovery_question,reset_password,username_exists}' from pg_proc
   where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute')), 'what signed-out callers can run');
 select pg_temp.ok(has_function_privilege('authenticated', 'added_later()', 'execute')
   and not has_function_privilege('authenticated', 'settle_parlays()', 'execute'), 'signed-in callers keep theirs, internals stay closed');
