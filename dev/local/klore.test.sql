@@ -214,7 +214,7 @@ reset role; delete from recovery_tries; set local role authenticated; select pg_
 select pg_temp.ok(not bool_or(set_recovery_question('Who is it now?', 'somebody', 'guess ' || n)), 'five wrong passwords') from generate_series(1, 5) n;
 select pg_temp.fails($$select set_recovery_question('Who is it now?', 'somebody', 'newpassword!')$$, 'Too many');
 select pg_temp.fails('select * from recovery_tries', 'permission denied');
-reset role; delete from recovery_tries;
+reset role; delete from recovery_tries; select set_config('request.jwt.claims', '', true) \g /dev/null
 
 -- Invite preview: works signed out, says nothing for a wrong code.
 reset role;
