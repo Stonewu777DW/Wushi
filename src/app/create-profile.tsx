@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Avatar } from '../lib/Avatar';
+import { BirthdayInput } from '../lib/BirthdayInput';
 import { Tap } from '../lib/Card';
 import { SetupSteps } from '../lib/SetupSteps';
 import { SubmitButton } from '../lib/SubmitButton';
@@ -36,8 +37,8 @@ export default function CreateProfileScreen() {
   }
 
   async function save() {
-    const day = birthday.trim() ? parseBirthday(birthday) : null;
-    if (birthday.trim() && !day) return setError(BAD_BIRTHDAY);
+    const day = birthday ? parseBirthday(birthday) : null;
+    if (birthday && !day) return setError(BAD_BIRTHDAY);
     const { error } = await supabase.from('profiles').update({ display_name: name.trim() || null, birthday: day, avatar_url: photo }).eq('id', user.id);
     if (error) return setError(error.message);
     await finishSetup();
@@ -60,8 +61,8 @@ export default function CreateProfileScreen() {
         <TextInput style={[styles.field, styles.name]} accessibilityLabel="Your name" placeholderTextColor={placeholder} placeholder="Your name"
           autoComplete="name" maxLength={40} value={name} onChangeText={setName} />
         <Text style={ui.muted}>@{username}</Text>
-        <TextInput style={styles.field} accessibilityLabel="Birthday, month/day" placeholderTextColor={placeholder} placeholder="Birthday, month/day"
-          maxLength={5} value={birthday} onChangeText={setBirthday} />
+        <Text style={{ fontWeight: '700', marginTop: 8 }}>Birthday</Text>
+        <BirthdayInput value={birthday} onChange={setBirthday} />
       </View>
 
       {error && <Text style={ui.error}>{error}</Text>}

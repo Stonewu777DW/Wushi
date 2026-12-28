@@ -3,6 +3,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View, type TextIn
 import { useLocalSearchParams } from 'expo-router';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Avatar } from '../lib/Avatar';
+import { BirthdayInput } from '../lib/BirthdayInput';
 import { Card, Tap } from '../lib/Card';
 import { Pager } from '../lib/Pager';
 import { SubmitButton } from '../lib/SubmitButton';
@@ -71,8 +72,8 @@ function MainProfile({ profile, onChange }: { profile: Profile; onChange: (p: Pr
   };
 
   async function save() {
-    const day = birthday.trim() ? parseBirthday(birthday) : null;
-    if (birthday.trim() && !day) return fail({ message: BAD_BIRTHDAY });
+    const day = birthday ? parseBirthday(birthday) : null;
+    if (birthday && !day) return fail({ message: BAD_BIRTHDAY });
     const backup = contact?.trim() ? parseContact(contact) : null;
     if (contact?.trim() && !backup) return fail({ message: BAD_CONTACT });
     const [saved, contactError] = await Promise.all([
@@ -98,7 +99,10 @@ function MainProfile({ profile, onChange }: { profile: Profile; onChange: (p: Pr
         }}
       />
       <Field label="Name" placeholder={profile.username} maxLength={40} value={profile.display_name ?? ''} onChangeText={(display_name) => edit({ display_name })} />
-      <Field label="Birthday" placeholder="month/day" maxLength={5} value={birthday} onChangeText={(text) => { setBirthday(text); setStatus(null); }} />
+      <View style={{ gap: 8 }}>
+        <Text style={{ fontWeight: '700' }}>Birthday</Text>
+        <BirthdayInput value={birthday} onChange={(day) => { setBirthday(day); setStatus(null); }} />
+      </View>
       {contact !== null && (
         <Field label="Email or phone" accessibilityLabel="Email or phone, only you see it" placeholder="Only you see this" autoCapitalize="none" autoCorrect={false}
           autoComplete="email" maxLength={254} value={contact} onChangeText={(text) => { setContact(text); setStatus(null); }} />
