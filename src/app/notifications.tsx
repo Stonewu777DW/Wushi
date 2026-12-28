@@ -30,6 +30,7 @@ const ICONS: Record<Notice['kind'], keyof typeof Icon.glyphMap> = {
   month: 'crown-outline',
   look: 'palette-outline',
   todo: 'bell-outline',
+  security: 'shield-alert-outline',
 };
 
 function ago(iso: string) {
@@ -144,7 +145,6 @@ export default function NotificationsScreen() {
         <View style={{ alignItems: 'center', gap: 8, paddingVertical: 60 }}>
           <Icon name="bell-sleep-outline" size={40} color={colors.muted} />
           <Text style={{ fontWeight: '700', fontSize: 16 }}>All quiet</Text>
-          <Text style={[ui.muted, { textAlign: 'center' }]}>Tags, quotes, votes and settled bets show up here.</Text>
         </View>
       )}
       <PushCard push={push} part="setting" />

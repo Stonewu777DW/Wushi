@@ -18,9 +18,7 @@ export default function StartScreen() {
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ flexGrow: 1, padding: 16, paddingTop: 16 + top, gap: 12 }}>
       <View>
-        <LoreHeader title="Klore">
-          <Text style={{ color: colors.muted, fontSize: 18, lineHeight: 25 }}>Trips, dumb quotes and small moments, on one timeline your friends keep together.</Text>
-        </LoreHeader>
+        <LoreHeader title="Klore" />
         {EXAMPLES.map((e, i) => (
           <View key={e.title} style={{ opacity: 0.6 - i * 0.25 }}>
             <LoreStop top={e.day} bottom={e.month}>

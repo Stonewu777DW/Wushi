@@ -29,9 +29,9 @@ The web build is an installable app (no app store): `public/manifest.json` + `pu
 
 ### Reset a password
 
-Accounts have no email. Each one has a recovery code instead, shown once after sign up; "Forgot password?" on the sign-in screen takes it and gives a new one. Signed-in people can make a new code from their profile.
+Everyone writes their own secret question and answer after sign up. "Forgot password?" on the sign-in screen asks it and sets a new password; five wrong answers lock it for a day. The question can be changed from the profile, with the password. The email or phone from sign up is only stored for now (`recovery_contacts`, unverified): nothing uses it yet.
 
-For someone who lost the code too: in the Supabase SQL editor, replace both values and run:
+For someone who forgot the answer too: in the Supabase SQL editor, replace both values and run:
 
 ```sql
 update auth.users

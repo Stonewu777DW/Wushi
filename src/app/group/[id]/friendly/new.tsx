@@ -81,7 +81,6 @@ export default function NewFriendlyBet() {
       {members.length > 0 && (
         <>
           <Text>Who is it about?</Text>
-          <Text style={ui.muted}>They won't see it till it's over.</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <Chip label="No one" selected={subjectId === null} onPress={() => setSubjectId(null)} />
             {members.map((m) => (
@@ -106,7 +105,6 @@ export default function NewFriendlyBet() {
           <Chip key={x.value} label={x.label} selected={x.value === significance} onPress={() => setSignificance(x.value)} />
         ))}
       </View>
-      <Text style={ui.muted}>Bigger and longer = higher stakes, bigger bonus.</Text>
 
       <Text>Who backs the bet?</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

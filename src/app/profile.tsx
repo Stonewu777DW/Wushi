@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Avatar } from '../lib/Avatar';
-import { Tap } from '../lib/Card';
+import { Card, Tap } from '../lib/Card';
 import { SubmitButton } from '../lib/SubmitButton';
 import { Text } from '../lib/Text';
 import { useActiveGroup } from '../lib/activeGroup';
@@ -11,7 +11,7 @@ import { pickSquarePhoto } from '../lib/squarePhoto';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../lib/types';
 import { colors, placeholder, ui } from '../lib/ui';
-import { RecoveryRow } from '../lib/Recovery';
+import { BAD_CONTACT, parseContact, saveContact } from '../lib/account';
 import { YahooFantasy } from '../lib/YahooFantasy';
 
 export default function ProfileScreen() {
@@ -20,11 +20,14 @@ export default function ProfileScreen() {
   const groupId = group?.id;
   const [profile, setProfile] = useState<Profile | null>(null);
   const [nickname, setNickname] = useState<string | null>(null); // null until loaded, or without a group
+  const [contact, setContact] = useState<string | null>(null); // null until loaded
   const [status, setStatus] = useState<{ text: string; failed?: boolean } | null>(null);
   const fail = (e: { message: string }) => setStatus({ text: e.message, failed: true });
 
   useEffect(() => {
     supabase.from('profiles').select('*').eq('id', userId).single<Profile>().then(({ data, error }) => (error ? fail(error) : setProfile(data)));
+    supabase.from('recovery_contacts').select('contact').eq('user_id', userId).maybeSingle<{ contact: string }>()
+      .then(({ data, error }) => (error ? fail(error) : setContact(data?.contact ?? '')));
   }, [userId]);
 
   useEffect(() => {
@@ -57,13 +60,16 @@ export default function ProfileScreen() {
   }
 
   async function save(p: Profile) {
-    const [saved, named] = await Promise.all([
+    const backup = contact?.trim() ? parseContact(contact) : null;
+    if (contact?.trim() && !backup) return fail({ message: BAD_CONTACT });
+    const [saved, named, contactError] = await Promise.all([
       supabase.from('profiles').update({ display_name: p.display_name?.trim() || null, bio: p.bio?.trim() || null }).eq('id', userId),
       groupId && nickname !== null
         ? supabase.from('group_members').update({ nickname: nickname.trim() || null }).eq('group_id', groupId).eq('user_id', userId)
         : null,
+      contact !== null ? saveContact(userId, backup) : null,
     ]);
-    const error = saved.error ?? named?.error;
+    const error = saved.error ?? named?.error ?? contactError;
     if (error) return fail(error);
     setStatus({ text: 'Saved' });
   }
@@ -95,11 +101,22 @@ export default function ProfileScreen() {
         <TextInput style={[ui.input, { minHeight: 80 }]} accessibilityLabel="Bio" placeholderTextColor={placeholder} placeholder="One line about you" multiline maxLength={160}
           value={profile.bio ?? ''} onChangeText={(bio) => edit({ bio })} />
       </View>
+      {contact !== null && (
+        <View style={styles.field}>
+          <Text style={styles.label}>Email or phone</Text>
+          <TextInput style={ui.input} accessibilityLabel="Email or phone, only you see it" placeholderTextColor={placeholder} placeholder="Only you see this" autoCapitalize="none"
+            autoCorrect={false} autoComplete="email" maxLength={254} value={contact} onChangeText={(text) => { setContact(text); setStatus(null); }} />
+        </View>
+      )}
       <SubmitButton label="Save" onPress={() => save(profile)} />
       {status && <Text style={[status.failed ? ui.error : ui.muted, { textAlign: 'center' }]}>{status.text}</Text>}
 
       <View style={styles.rest}><YahooFantasy userId={userId} /></View>
-      <RecoveryRow />
+      <Card href="/recovery" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Icon name="key-variant" size={22} color={colors.accent} />
+        <Text style={{ flex: 1, fontWeight: '700' }}>Change secret question</Text>
+        <Icon name="chevron-right" size={18} color={colors.muted} />
+      </Card>
       <SubmitButton variant="outline" label="Sign out" onPress={() => supabase.auth.signOut()} />
     </ScrollView>
   );

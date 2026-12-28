@@ -45,7 +45,7 @@ export default function JoinScreen() {
   if (!invite) {
     return (
       <View style={ui.screen}>
-        <LoreHeader title="This invite doesn't work"><Text style={ui.muted}>Links work for 7 days. Ask your friend for a new one.</Text></LoreHeader>
+        <LoreHeader title="This invite doesn't work"><Text style={ui.muted}>Ask your friend for a new one.</Text></LoreHeader>
         <Tap style={ui.buttonOutline} onPress={() => router.replace(session ? '/' : '/start')}>
           <Text style={ui.buttonOutlineText}>Go to Klore</Text>
         </Tap>
@@ -58,7 +58,7 @@ export default function JoinScreen() {
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
       <View>
         <LoreHeader title={invite.name} line={accent}>
-          <Text style={{ color: colors.muted, fontSize: 17 }}>{invite.joined ? "You're already in this group." : 'You show up in the lore today.'}</Text>
+          {invite.joined && <Text style={{ color: colors.muted, fontSize: 17 }}>You're already in this group.</Text>}
           <View style={{ marginTop: 14 }}><GroupIcon group={invite} size={104} /></View>
           <View style={{ marginTop: 14, gap: 8 }}>
             <AvatarStack people={invite.faces} size={40} />
@@ -68,8 +68,8 @@ export default function JoinScreen() {
         <LoreStop top={formatDate(invite.started_on, { month: 'short' })} bottom={formatDate(invite.started_on, { year: 'numeric' })} line={accent}>
           <Text style={{ fontSize: 18, fontWeight: '700' }}>{invite.started_by} started it</Text>
           <Text style={ui.muted}>
-            {invite.memory_count === 0 ? 'No memories yet. Be there for the first one.'
-              : `${invite.memory_count} ${invite.memory_count === 1 ? 'memory' : 'memories'} since then. Only the group can see them.`}
+            {invite.memory_count === 0 ? 'No memories yet'
+              : `${invite.memory_count} ${invite.memory_count === 1 ? 'memory' : 'memories'} since then`}
           </Text>
           {invite.memory_count > 0 && (
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>

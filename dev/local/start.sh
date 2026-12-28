@@ -20,8 +20,8 @@ q -c "insert into auth.users (email, raw_user_meta_data) values ('stone@users.wu
 q -f "$root/supabase/demo/demo-data.sql"
 q -c "update auth.users set encrypted_password = extensions.crypt('password', extensions.gen_salt('bf', 4))"
 
-# Without a recovery code every first sign in would stop at "Save this code".
-q -c "select new_recovery_code(id) from profiles" >/dev/null
+# Without a recovery question every first sign in would stop at making one. The answer is "password" too.
+q -c "insert into recovery_questions (user_id, question, answer_hash) select id, 'What is the demo word?', hash_answer('password') from profiles"
 
 pgrst=${POSTGREST:-/opt/pgrst/postgrest}
 if [ ! -x "$pgrst" ]; then

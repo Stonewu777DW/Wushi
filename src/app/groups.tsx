@@ -38,7 +38,6 @@ export default function GroupsScreen() {
               </View>
               <Icon name={isActive ? 'check-circle' : 'chevron-right'} size={22} color={isActive ? colors.accent : colors.muted} />
             </Tap>
-            {isActive && count < 3 && <Text style={ui.muted}>Lore takes at least 3 people. Send them the link.</Text>}
             {isActive && <InviteBox group={g} />}
           </View>
         );

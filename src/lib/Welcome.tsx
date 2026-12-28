@@ -29,9 +29,7 @@ export function Welcome() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, paddingTop: 16 + top, gap: 16 }} keyboardShouldPersistTaps="handled">
-      <LoreHeader title="Your lore starts here">
-        <Text style={ui.muted}>Klore is for a group of friends. Join yours, or start it and invite them.</Text>
-      </LoreHeader>
+      <LoreHeader title="Your lore starts here" />
       <GroupForms />
       <InstallHint />
       <Tap onPress={() => void supabase.auth.signOut()} style={{ paddingVertical: 10, alignItems: 'center' }}>

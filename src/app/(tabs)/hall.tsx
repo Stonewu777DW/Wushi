@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { useActiveGroup, useGroupTheme } from '../../lib/activeGroup';
+import { useActiveGroup } from '../../lib/activeGroup';
 import { Avatar } from '../../lib/Avatar';
 import { Section, Tap } from '../../lib/Card';
 import { fetchBoards, useLoad, type Board } from '../../lib/hall';
@@ -94,11 +94,10 @@ function BoardSection({ board, people, picked }: { board: Board; people: Person[
 
 // Every yearly champion, and the last few monthly ones.
 function Champions({ awards, people, nameOf }: { awards: Award[]; people: Person[]; nameOf: (id: string) => string }) {
-  const { coinName } = useGroupTheme();
   const shown = [...awards.filter((a) => a.kind === 'year'), ...awards.filter((a) => a.kind === 'month').slice(0, RECENT_MONTHS)];
   return (
     <Section title="Wushi champions" href="/leaderboard">
-      {shown.length === 0 && <Text style={ui.muted}>Win the most {coinName}s in a month to get in.</Text>}
+      {shown.length === 0 && <Text style={ui.muted}>No champions yet.</Text>}
       <View>
         {shown.map((a) => (
           <View key={`${a.kind}-${a.period_start}-${a.user_id}`} style={[ui.row, { alignItems: 'center', gap: 12 }]}>

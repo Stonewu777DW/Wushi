@@ -118,7 +118,7 @@ export function FantasyBets({ groupId: id }: { groupId: string }) {
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={ui.muted}>Yahoo matchups · all bets pay -110</Text>
+        <Text style={ui.muted}>All bets pay -110</Text>
         <Pressable disabled={status === REFRESHING} onPress={refresh}>
           <Text style={ui.link}>Refresh</Text>
         </Pressable>
@@ -163,7 +163,6 @@ export function FantasyBets({ groupId: id }: { groupId: string }) {
             {pick?.matchup.id === m.id && (
               <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderColor: colors.accent }}>
                 <Text style={{ fontWeight: '700' }}>{label(pick.market, pick.team === pick.matchup.team1_key ? pick.matchup.team1_name : pick.matchup.team2_name, pick.point)} (-110)</Text>
-                <Text style={ui.muted}>Line locks when you place the bet.</Text>
                 <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder={`Stake (${coin.many})`} keyboardType="number-pad" value={stake} onChangeText={setStake} />
                 {Number(stake) > 0 && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

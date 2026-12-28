@@ -179,19 +179,32 @@ select pg_temp.ok((select count(*) = 0 from award_voters(pg_temp.id('g'), 2020))
 select pg_temp.fails(format('insert into quotes (group_id, body) values (%L, ''hi'')', pg_temp.id('g')), 'row-level security');
 select pg_temp.fails(format('insert into storage.objects (bucket_id, name) values (''lore'', ''%s/%s/x.jpg'')', pg_temp.id('g'), pg_temp.id('lee')), 'row-level security');
 
--- Recovery code: works signed out, once.
+-- Recovery question: anyone may read the question, only the answer resets the password.
+reset role; delete from recovery_questions; set local role authenticated; -- start.sh made one for everybody
 select pg_temp.act('demo_lee');
-reset role; delete from recovery_codes; set local role authenticated; -- start.sh made one for everybody
-select pg_temp.ok(recovery_code_made() is null, 'no recovery code yet');
-select create_recovery_code() as code \gset
-select pg_temp.ok(recovery_code_made() is not null, 'recovery code made');
+select pg_temp.ok(recovery_question('demo_lee') is null, 'no question yet');
+select pg_temp.fails($$select set_recovery_question('Who cried at the movies?', 'Max')$$, 'at least 4');
+select pg_temp.fails($$select set_recovery_question('Who cried at the movies?', ' Movies ')$$, 'in the question');
+select pg_temp.fails($$select set_recovery_question('What is my name?', 'demo_LEE')$$, 'your username');
+select pg_temp.ok(set_recovery_question('Who cried at the movies?', '  Uncle   MAX '), 'first question needs no password');
+select pg_temp.ok(not set_recovery_question('Who is it now?', 'somebody'), 'changing it needs the password');
+select pg_temp.ok(set_recovery_question('Who cried at the movies?', 'Uncle Max', 'password'), 'changed with the password');
+select pg_temp.fails('select * from recovery_questions', 'permission denied');
 set local role anon;
-select pg_temp.fails('select create_recovery_code()', 'permission denied');
+select pg_temp.fails($$select set_recovery_question('Who is it now?', 'somebody')$$, 'permission denied');
 select set_config('request.jwt.claims', '', true) \g /dev/null
-select pg_temp.fails('select reset_password(''demo_lee'', ''0000-0000-0000-0000'', ''newpassword!'')', 'Wrong username');
-select reset_password('Demo_Lee', lower(:'code'), 'newpassword!') as next \gset
-select pg_temp.fails(format('select reset_password(''demo_lee'', %L, ''another1!'')', :'code'), 'Wrong username');
-select pg_temp.ok((select count(*) = 0 from recovery_codes), 'codes are unreadable');
+select pg_temp.ok(recovery_question(' Demo_Lee ') = 'Who cried at the movies?' and recovery_question('nobody_here') is null, 'question readable signed out');
+select pg_temp.fails($$select reset_password('nobody_here', 'uncle max', 'newpassword!')$$, 'No question');
+select pg_temp.ok(not reset_password('demo_lee', 'aunt max', 'newpassword!'), 'wrong answer');
+select pg_temp.ok(reset_password('Demo_Lee', 'uncle  max', 'newpassword!'), 'right answer, spelled loosely');
+-- Five wrong answers in a day lock it, also for the right one, and tell the owner. The count starts over after a right one.
+select pg_temp.ok(not bool_or(reset_password('demo_lee', 'guess ' || n, 'newpassword!')), 'five wrong') from generate_series(1, 5) n;
+select pg_temp.fails($$select reset_password('demo_lee', 'uncle max', 'newpassword!')$$, 'Too many');
+reset role;
+select pg_temp.ok((select count(*) = 1 from notices where user_id = pg_temp.id('lee') and kind = 'security'), 'the owner hears about it');
+update recovery_questions set first_wrong_at = now() - interval '25 hours';
+set local role anon;
+select pg_temp.ok(not reset_password('demo_lee', 'guess again', 'newpassword!'), 'open again a day later');
 
 -- Invite preview: works signed out, says nothing for a wrong code.
 reset role;
@@ -203,14 +216,13 @@ reset role;
 select pg_temp.ok((select encrypted_password = extensions.crypt('newpassword!', encrypted_password) from auth.users where email like 'demo_lee%'), 'password changed');
 -- Password rule and signing out other devices on a reset.
 set local role authenticated; select pg_temp.act('demo_lee');
-select create_recovery_code() as code \gset
 reset role;
 insert into auth.sessions (user_id) values (pg_temp.id('lee')), (pg_temp.id('kim'));
 insert into push_subscriptions (endpoint, user_id, keys) values ('https://push.test/lee', pg_temp.id('lee'), '{}');
 set local role anon;
-select pg_temp.fails(format('select reset_password(''demo_lee'', %L, ''short1!'')', :'code'), 'at least 8 characters');
-select pg_temp.fails(format('select reset_password(''demo_lee'', %L, ''longenough1'')', :'code'), 'special character');
-select reset_password('demo_lee', :'code', 'longenough1!') \g /dev/null
+select pg_temp.fails($$select reset_password('demo_lee', 'uncle max', 'short1!')$$, 'at least 8 characters');
+select pg_temp.fails($$select reset_password('demo_lee', 'uncle max', 'longenough1')$$, 'special character');
+select reset_password('demo_lee', 'uncle max', 'longenough1!') \g /dev/null
 reset role;
 select pg_temp.ok((select count(*) = 0 from auth.sessions where user_id = pg_temp.id('lee')), 'reset signs out every device');
 select pg_temp.ok((select count(*) = 1 from auth.sessions where user_id = pg_temp.id('kim')), 'and nobody else');
@@ -307,6 +319,25 @@ select pg_temp.ok((select owner_id is null from groups where id = pg_temp.id('n'
 set local role anon;
 select pg_temp.fails(format('select leave_group(%L)', pg_temp.id('n')), 'permission denied');
 select pg_temp.fails(format('select * from group_people(%L)', pg_temp.id('n')), 'permission denied');
+-- Backup contact: only its owner reads or writes it.
+set local role authenticated;
+select pg_temp.act('demo_max');
+insert into recovery_contacts (user_id, contact) values (auth.uid(), 'max@example.com');
+update recovery_contacts set contact = '+15555550100';
+select pg_temp.ok((select contact = '+15555550100' from recovery_contacts), 'own contact');
+select pg_temp.fails($$update recovery_contacts set contact = 'hello'$$, 'check constraint');
+select pg_temp.fails($$update recovery_contacts set created_at = now()$$, 'permission denied');
+select pg_temp.fails(format('insert into recovery_contacts (user_id, contact) values (%L, %L)', pg_temp.id('jay'), 'a@b.co'), 'row-level security');
+select pg_temp.act('demo_jay');
+select pg_temp.ok((select count(*) = 0 from recovery_contacts), 'group mates see no contact');
+delete from recovery_contacts;
+select pg_temp.act('demo_max');
+select pg_temp.ok((select count(*) = 1 from recovery_contacts), 'nobody else can delete it');
+delete from recovery_contacts;
+select pg_temp.ok((select count(*) = 0 from recovery_contacts), 'own contact deleted');
+reset role; set local role anon;
+select pg_temp.fails('select * from recovery_contacts', 'permission denied');
+
 -- Signed out, sign in can tell a wrong username from a wrong password.
 select pg_temp.ok(username_exists(' Demo_Kim ') and not username_exists('nobody_here'), 'username check ignores case and spaces');
 reset role;

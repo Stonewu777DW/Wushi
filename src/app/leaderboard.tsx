@@ -6,7 +6,6 @@ import { Text } from '../lib/Text';
 import { supabase } from '../lib/supabase';
 import { Avatar } from '../lib/Avatar';
 import { useActiveGroup } from '../lib/activeGroup';
-import { useCoinName } from '../lib/coinName';
 import { awardLabel, fetchAwards, fetchStandings, monthLeft, placeOf, type Period } from '../lib/leaderboard';
 import { fetchNames } from '../lib/members';
 import type { Award, FantasyTeam, Standing } from '../lib/types';
@@ -35,7 +34,6 @@ async function fetchBoard(groupId: string, period: Period): Promise<Board> {
 export default function LeaderboardScreen() {
   const { group } = useActiveGroup();
   const me = useSession().session!.user.id;
-  const coin = useCoinName();
   const [period, setPeriod] = useState<Period>('month');
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,9 +71,7 @@ export default function LeaderboardScreen() {
           </Tap>
         ))}
       </View>
-      <Text style={ui.muted}>
-        {period === 'all' ? `Everyone’s ${coin.many} right now.` : `${coin.many} won minus lost.${period === 'month' ? ` ${monthLeft()}.` : ''}`}
-      </Text>
+      {period === 'month' && <Text style={ui.muted}>{monthLeft()}</Text>}
       {error && (
         <Card onPress={load}>
           <Text style={ui.error}>Couldn’t load the leaderboard: {error}</Text>

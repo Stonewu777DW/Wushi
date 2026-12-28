@@ -157,11 +157,7 @@ function Swipe({ lore, memories, at, votes, unsaved, onVote, onUndo }: {
     }, []),
   );
 
-  const keeps = lore.starts_on === lore.ends_on ? 3 : 10; // as in reveal_lore
   const earlier = votes[memories[at].id]; // set when you come back to a memory
-  const hint =
-    earlier !== undefined ? `You ${earlier ? 'kept' : 'skipped'} this one. Swipe again to keep or change that.`
-    : `${memories.length > keeps ? `The ${keeps} most kept become core memories.` : 'What at least half of you keep becomes a core memory.'} Votes are secret until the reveal.`;
   return (
     <View style={styles.swipe}>
       <View style={styles.head}>
@@ -172,7 +168,7 @@ function Swipe({ lore, memories, at, votes, unsaved, onVote, onUndo }: {
         <View style={styles.track}><View style={[styles.fill, { width: `${(at / memories.length) * 100}%` }]} /></View>
         {unsaved
           ? <Text style={ui.error}>That vote didn't save. Swipe it again.</Text>
-          : <Text style={ui.muted}>{hint}</Text>}
+          : earlier !== undefined && <Text style={ui.muted}>You {earlier ? 'kept' : 'skipped'} this one.</Text>}
       </View>
       <VotePile ref={pile} memories={memories} at={at} nameOf={nameOf} onVote={onVote} />
       <View style={styles.actions}>

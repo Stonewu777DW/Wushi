@@ -99,7 +99,6 @@ function Timeline({ groupId }: { groupId: string }) {
       ListEmptyComponent={
         <View style={{ padding: 16, paddingTop: 48, gap: 12 }}>
           <Text style={ui.title}>No lore yet</Text>
-          <Text style={{ color: colors.muted, lineHeight: 23 }}>Start with the story you all still tell. It can be from years ago, and it doesn't need a photo.</Text>
           <Tap href="/lore/new?size=small" style={[ui.button, { marginTop: 8 }]}><Text style={ui.buttonText}>Add a memory</Text></Tap>
           <Tap href="/lore/new?size=big" style={ui.buttonOutline}><Text style={ui.buttonOutlineText}>Add a big event</Text></Tap>
         </View>

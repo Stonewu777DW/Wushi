@@ -58,7 +58,7 @@ export function AwardNominateForm({ award, members, onDone, onCancel }: { award:
       <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Or type a name" value={name} onChangeText={setName} maxLength={60} />
 
       <Text style={{ fontWeight: '700' }}>Proof from the timeline</Text>
-      {choices?.length === 0 && <Text style={ui.muted}>No lore from {award.year} yet. You can nominate without it.</Text>}
+      {choices?.length === 0 && <Text style={ui.muted}>No lore from {award.year} yet.</Text>}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {choices?.map((l) => (
           <Tap key={l.id} onPress={() => pickProof(l)} label={`Proof: ${l.title}`} style={{ width: 116, gap: 4 }}>

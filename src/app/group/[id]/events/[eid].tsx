@@ -128,7 +128,7 @@ export default function EventScreen() {
         </Text>
       </View>
 
-      {open && e.kind === 'poker' && <Text style={ui.muted}>Enter chip counts. Pot splits by chips.</Text>}
+      {open && e.kind === 'poker' && <Text style={ui.muted}>Enter chip counts.</Text>}
       {open && e.kind !== 'poker' && n > 0 && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {shareAmounts.map((amount, i) => (

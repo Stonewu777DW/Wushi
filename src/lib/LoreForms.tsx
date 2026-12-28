@@ -6,7 +6,7 @@ import { Avatar } from './Avatar';
 import { Text } from './Text';
 import { today } from './klore';
 import { addMemory, messageOf, type Draft } from './lore';
-import { MAX_VIDEO_SECONDS, pickMedia } from './media';
+import { pickMedia } from './media';
 import type { Member } from './members';
 import { colors, placeholder, ui } from './ui';
 
@@ -116,7 +116,7 @@ export function MemoryTray({ drafts, onChange, limit, disabled }: { drafts: Draf
         {add('image-plus', 'Photos, video', pick, disabled || left <= 0)}
         {add('format-text', 'Words', () => onChange([...drafts, newDraft(null)]), disabled)}
       </View>
-      <Text style={[ui.muted, { fontSize: 13 }]}>{left > 0 ? `Photos keep full quality. Videos up to ${MAX_VIDEO_SECONDS} seconds.` : 'That is all the photos and videos that fit here.'}</Text>
+      {left <= 0 && <Text style={[ui.muted, { fontSize: 13 }]}>That is all the photos and videos that fit here.</Text>}
       {error && <Text style={ui.error}>{error}</Text>}
     </View>
   );

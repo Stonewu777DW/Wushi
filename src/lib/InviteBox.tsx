@@ -27,7 +27,7 @@ export function InviteBox({ group }: { group: Group }) {
   if (expired) {
     return (
       <View style={{ gap: 8 }}>
-        <Text style={ui.muted}>The last invite link expired. Links work for 7 days.</Text>
+        <Text style={ui.muted}>The last invite link expired.</Text>
         <SubmitButton label="Make a new invite link" onPress={renew} />
         {status && <Text style={ui.muted}>{status}</Text>}
       </View>
@@ -39,7 +39,7 @@ export function InviteBox({ group }: { group: Group }) {
         (r) => setStatus(r === 'copied' ? 'Link copied. Paste it to your friends.' : null),
         () => setStatus(`Send this link to a friend: ${inviteUrl(group.invite_code)}`),
       )} />
-      <Text style={ui.muted}>{status ?? `The link works until ${expires.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}.`}</Text>
+      <Text style={ui.muted}>{status ?? `Works until ${expires.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}`}</Text>
       <Confirm label="Make a new link" question="The old link stops working for everyone you sent it to." onConfirm={renew} />
     </View>
   );

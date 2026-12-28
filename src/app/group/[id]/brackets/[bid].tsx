@@ -144,11 +144,7 @@ export default function BracketScreen() {
       {/* Before the deadline: your own bracket to fill in, or a read-only look at the first round. */}
       {!locked && b.status !== 'cancelled' && (
         <Section title={mine ? 'Your picks' : 'The bracket'}>
-          <Text style={ui.muted}>
-            {mine
-              ? `Tap the winner of every match. ${picked} of ${size - 1} picked.${mine.picks_submitted_at ? ' Saved. Change them till picks lock.' : ''}`
-              : 'Join to pick. Picks stay hidden till they lock.'}
-          </Text>
+          {mine && <Text style={ui.muted}>{picked} of {size - 1} picked{mine.picks_submitted_at ? ', saved' : ''}</Text>}
           <BracketView entrants={b.entrants} slots={mine ? draft : []} onPick={mine && open ? (m, seed) => setDraft(setPick(size, draft, m, seed)) : undefined} />
           {mine && open && (
             <SubmitButton
@@ -224,7 +220,6 @@ export default function BracketScreen() {
             )}
           </Pressable>
         ))}
-        {locked && <Text style={ui.muted}>Points double each round. Top score wins, ties split.</Text>}
       </Section>
 
       {open && !locked && isHost && (

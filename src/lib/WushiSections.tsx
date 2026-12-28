@@ -182,7 +182,7 @@ export function LeaderboardCard({ standings, people, lastWinners, me }: { standi
   const winners = lastWinners.map((w) => people.get(w.user_id)?.name ?? 'Someone').join(' and ');
   return (
     <Card href="/leaderboard" style={{ paddingTop: 18, gap: 0 }}>
-      {started ? <Podium top={standings.slice(0, 3)} signed compact /> : <Text style={[ui.muted, { paddingBottom: 8 }]}>No bets settled this month. The top spot is open.</Text>}
+      {started ? <Podium top={standings.slice(0, 3)} signed compact /> : <Text style={[ui.muted, { paddingBottom: 8 }]}>No bets settled this month.</Text>}
       {started && mine > 2 && (
         <View style={[styles.boardRow, styles.line]}>
           <Text style={[ui.number, { color: colors.muted, width: 22 }]}>{placeOf(standings, me)}</Text>
@@ -209,7 +209,6 @@ export function FantasyCard({ matchups, linked, href }: { matchups: HomeMatchup[
     return (
       <Card href="/profile">
         <Text style={{ fontWeight: '700' }}>Link your Yahoo team</Text>
-        <Text style={ui.muted}>Then friends can bet on your matchups.</Text>
       </Card>
     );
   }

@@ -27,10 +27,7 @@ export function PushCard({ push, part }: { push: ReturnType<typeof usePush>; par
       <View style={ui.card}>
         <View style={styles.row}>
           <View style={styles.tile}><Icon name="bell-ring-outline" size={20} color={colors.accent} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '700', fontSize: 16 }}>Hear about it on your phone</Text>
-            <Text style={ui.muted}>Only when it’s about you, or the group is waiting on you.</Text>
-          </View>
+          <Text style={{ flex: 1, fontWeight: '700', fontSize: 16 }}>Phone notifications</Text>
         </View>
         {status === 'install' && <InstallHint />}
         <View style={styles.row}>

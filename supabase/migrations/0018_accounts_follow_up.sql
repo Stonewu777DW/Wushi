@@ -1,0 +1,158 @@
+-- People who left a group: old lore keeps their name and picture, and they drop out of games that have not begun.
+
+-- Everyone who is or was in the group (starting coins are paid once per person, on joining), as the group sees them.
+-- Members only. Name and picture and nothing more: a past member's profile stays private.
+create function group_people(g uuid) returns table (id uuid, name text, avatar_url text)
+language sql stable security definer set search_path = public as $$
+  select p.id, member_name(g, p.id), p.avatar_url from profiles p
+  where is_member(g) and (
+    exists (select 1 from group_members m where m.group_id = g and m.user_id = p.id)
+    or exists (select 1 from ledger_entries l where l.group_id = g and l.user_id = p.id and l.reason = 'starting_coins'));
+$$;
+revoke execute on function group_people(uuid) from public, anon;
+grant execute on function group_people(uuid) to authenticated;
+
+-- 0016's depart, plus the games they joined but don't host. Same line as leave_event and join_bracket: before the
+-- event starts or picks lock they are out and get the buy-in back; after that they stay in and are paid as usual.
+create or replace function depart(g uuid, u uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare b friendly_bets; e events; k brackets;
+begin
+  for b in select * from friendly_bets where group_id = g and maker_id = u and status = 'open' for update loop
+    perform settle_friendly_bet(b, null);
+  end loop;
+  for e in select * from events where group_id = g and host_id = u and status = 'open' for update loop
+    insert into ledger_entries (group_id, user_id, amount, reason, ref_id)
+      select g, user_id, e.buy_in, 'event_refund', e.id from event_players where event_id = e.id;
+    update events set status = 'cancelled' where id = e.id;
+    insert into settlements (ref_id) values (e.id);
+  end loop;
+  for k in select * from brackets where group_id = g and host_id = u and status = 'open' for update loop
+    insert into ledger_entries (group_id, user_id, amount, reason, ref_id)
+      select g, user_id, k.buy_in, 'bracket_refund', k.id from bracket_players where bracket_id = k.id;
+    update brackets set status = 'cancelled' where id = k.id;
+    insert into settlements (ref_id) values (k.id);
+  end loop;
+
+  for e in select * from events where group_id = g and status = 'open' and started_at is null
+    and exists (select 1 from event_players where event_id = events.id and user_id = u) for update loop
+    delete from event_players where event_id = e.id and user_id = u;
+    delete from golf_rounds where event_id = e.id and user_id = u;
+    insert into ledger_entries (group_id, user_id, amount, reason, ref_id) values (g, u, e.buy_in, 'event_refund', e.id);
+  end loop;
+  for k in select * from brackets where group_id = g and status = 'open' and picks_deadline > now()
+    and exists (select 1 from bracket_players where bracket_id = brackets.id and user_id = u) for update loop
+    delete from bracket_players where bracket_id = k.id and user_id = u; -- their picks go with it
+    insert into ledger_entries (group_id, user_id, amount, reason, ref_id) values (g, u, k.buy_in, 'bracket_refund', k.id);
+  end loop;
+
+  delete from group_members where group_id = g and user_id = u;
+end $$;
+
+-- Lets sign in say which one was wrong, the username or the password. Sign up already tells anyone that a username is taken.
+create function username_exists(name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where lower(username) = lower(trim(name)));
+$$;
+revoke execute on function username_exists(text) from public;
+grant execute on function username_exists(text) to anon, authenticated;
+
+-- An email or phone number to get back into an account with one day. Its own table because group mates read every column of
+-- profiles. Unverified: nothing may reset a password with it before the person proves it is theirs.
+create table recovery_contacts (
+  user_id uuid primary key references profiles on delete cascade,
+  contact text not null check (length(contact) <= 254 and (contact ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or contact ~ '^\+[0-9]{8,15}$')),
+  created_at timestamptz not null default now()
+);
+alter table recovery_contacts enable row level security;
+create policy "only your own" on recovery_contacts for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke all on recovery_contacts from public, anon, authenticated;
+grant select, delete, insert (user_id, contact), update (user_id, contact) on recovery_contacts to authenticated;
+
+-- ---------------------------------------------------------------- Recovery question, instead of the recovery code
+
+drop function reset_password(text, text, text);
+drop function create_recovery_code();
+drop function recovery_code_made();
+drop function new_recovery_code(uuid);
+drop table recovery_codes;
+
+create table recovery_questions (
+  user_id uuid primary key references profiles on delete cascade,
+  question text not null check (length(question) between 5 and 120), -- anyone who knows the username can read it
+  answer_hash text not null,
+  wrong int not null default 0, -- wrong answers since first_wrong_at
+  first_wrong_at timestamptz not null default now()
+);
+alter table recovery_questions enable row level security; -- no policies: only the functions below touch it
+revoke all on recovery_questions from public, anon, authenticated;
+
+-- "  Uncle   MAX " and "uncle max" are the same answer.
+create function clean_answer(answer text) returns text language sql immutable as $$
+  select lower(trim(regexp_replace(answer, '\s+', ' ', 'g')));
+$$;
+-- Slow on purpose: answers are short, so a fast hash could be guessed.
+create function hash_answer(answer text) returns text language sql set search_path = public as $$
+  select extensions.crypt(clean_answer(answer), extensions.gen_salt('bf'));
+$$;
+
+create function recovery_question(for_username text) returns text
+language sql stable security definer set search_path = public as $$
+  select q.question from recovery_questions q join profiles p on p.id = q.user_id where lower(p.username) = lower(trim(for_username));
+$$;
+
+-- The first one needs no password: the app asks for it right after sign up. Changing it does, or a borrowed phone
+-- would be enough to take the account. False: wrong password.
+create function set_recovery_question(new_question text, answer text, password text default null) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare a text := clean_answer(answer);
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if length(trim(new_question)) not between 5 and 120 then raise exception 'Question: 5 to 120 characters'; end if;
+  if length(a) < 4 then raise exception 'Answer: at least 4 characters'; end if;
+  if octet_length(a) > 72 then raise exception 'Answer: too long'; end if; -- bcrypt ignores the rest
+  if a = (select lower(username) from profiles where id = auth.uid()) then raise exception 'The answer can''t be your username'; end if;
+  if position(a in lower(new_question)) > 0 then raise exception 'The answer is in the question'; end if;
+  if exists (select 1 from recovery_questions where user_id = auth.uid()) and not exists (
+    select 1 from auth.users where id = auth.uid() and encrypted_password = extensions.crypt(password, encrypted_password)) then return false; end if;
+  insert into recovery_questions (user_id, question, answer_hash) values (auth.uid(), trim(new_question), hash_answer(answer))
+    on conflict (user_id) do update set question = excluded.question, answer_hash = excluded.answer_hash;
+  return true;
+end $$;
+
+alter table notices drop constraint notices_kind_check;
+alter table notices add constraint notices_kind_check check (kind in ('look', 'tagged', 'quoted', 'reveal', 'awards', 'bet', 'month', 'todo', 'security'));
+
+-- Called signed out. False: wrong answer. That must not raise, because raising would undo the count and leave guesses unlimited.
+-- Five wrong in 24 hours lock it. A right one signs out every device and stops their phone notifications.
+create function reset_password(for_username text, answer text, new_password text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare r recovery_questions; tries int;
+begin
+  if length(new_password) < 8 then raise exception 'Password: at least 8 characters'; end if;
+  if new_password !~ '[^a-zA-Z0-9]' then raise exception 'Password: add a special character, like ! or ?'; end if;
+  select q.* into r from recovery_questions q join profiles p on p.id = q.user_id where lower(p.username) = lower(trim(for_username)) for update of q;
+  if r.user_id is null then raise exception 'No question for this username'; end if;
+  tries := case when r.first_wrong_at > now() - interval '24 hours' then r.wrong else 0 end;
+  if tries >= 5 then raise exception 'Too many wrong answers. Try again tomorrow.'; end if;
+
+  if r.answer_hash is distinct from extensions.crypt(clean_answer(answer), r.answer_hash) then
+    update recovery_questions set wrong = tries + 1, first_wrong_at = case when tries = 0 then now() else first_wrong_at end where user_id = r.user_id;
+    if tries + 1 = 5 then
+      insert into notices (group_id, user_id, kind, body, path)
+        select group_id, r.user_id, 'security', 'Someone tried 5 wrong answers to your secret question', '/recovery' from group_members where user_id = r.user_id;
+    end if;
+    return false;
+  end if;
+
+  update recovery_questions set wrong = 0 where user_id = r.user_id;
+  update auth.users set encrypted_password = extensions.crypt(new_password, extensions.gen_salt('bf')) where id = r.user_id;
+  delete from auth.sessions where user_id = r.user_id;
+  delete from push_subscriptions where user_id = r.user_id;
+  return true;
+end $$;
+
+revoke execute on function clean_answer, hash_answer from public, anon, authenticated;
+revoke execute on function recovery_question, set_recovery_question, reset_password from public, anon;
+grant execute on function recovery_question, reset_password to anon, authenticated;
+grant execute on function set_recovery_question to authenticated;

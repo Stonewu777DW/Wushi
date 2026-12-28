@@ -34,7 +34,7 @@ export default function BoardScreen() {
       {board.entries.length > 0 && (
         <>
           <Section title="Group top 5">
-            {board.top.length === 0 && <Text style={ui.muted}>No picks yet. Yours can be the first.</Text>}
+            {board.top.length === 0 && <Text style={ui.muted}>No picks yet.</Text>}
             <View>{board.top.map((e, i) => <EntryRow key={e.id} entry={e} people={people} rank={i + 1} />)}</View>
           </Section>
           <MyTop board={board} saved={picks} people={people} reload={reload} />

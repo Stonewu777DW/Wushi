@@ -293,7 +293,6 @@ function BetSlip({ picks, groupId, onRemove, onClose, onPlaced }: {
             <Text style={{ fontWeight: '800', fontSize: 16 }}>
               {one.label} <Text style={{ color: colors.accent, fontWeight: '800' }}>{signed(one.price)}</Text>
             </Text>
-            <Text style={[ui.muted, { fontSize: 12 }]}>Tap a line on another game to make a parlay</Text>
           </View>
         )}
         <Pressable accessibilityRole="button" accessibilityLabel="Close bet slip" onPress={onClose} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>

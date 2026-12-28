@@ -33,7 +33,7 @@ export default function FriendlyBetsScreen() {
         data={bets ?? []}
         keyExtractor={(b) => b.id}
         contentContainerStyle={{ gap: 10 }}
-        ListEmptyComponent={bets ? <Text style={ui.muted}>No bets yet. Make the first line.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
+        ListEmptyComponent={bets ? <Text style={ui.muted}>No bets yet.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
         renderItem={({ item }) => (
           <Link href={`/group/${groupId}/friendly/${item.id}`} asChild>
             <Pressable style={ui.card}>

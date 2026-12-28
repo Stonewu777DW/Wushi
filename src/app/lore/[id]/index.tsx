@@ -117,7 +117,7 @@ export default function LoreScreen() {
               {wasThere && <SubmitButton label="Add memories" variant="outline" style={{ flex: 1 }} onPress={async () => setSheet('add')} />}
               <SubmitButton label="Add a quote" variant="outline" style={{ flex: 1 }} onPress={async () => router.push(`/quotes/new?lore=${lore.id}&back=1`)} />
             </View>
-            {!wasThere && <Text style={ui.muted}>Only people who were there add memories. Were you? <Text accessibilityRole="button" onPress={() => setSheet('edit')} style={[ui.link, { fontSize: 14 }]}>Fix who was there</Text></Text>}
+            {!wasThere && <Text style={ui.muted}>Were you there? <Text accessibilityRole="button" onPress={() => setSheet('edit')} style={[ui.link, { fontSize: 14 }]}>Fix who was there</Text></Text>}
           </View>
 
           {core.length > 0 && (
@@ -154,7 +154,7 @@ export default function LoreScreen() {
           )}
 
           <Section title={lore.memories.length ? lore.memories.length === 1 ? '1 memory' : `All ${lore.memories.length} memories` : 'No memories yet'}>
-            {lore.memories.length === 0 && <Text style={ui.muted}>{lore.starts_on > today() ? 'Fill it once it starts.' : 'Photos, a short video or just words.'}</Text>}
+            {lore.memories.length === 0 && <Text style={ui.muted}>Nothing yet.</Text>}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               {shown.map((m) => (
                 <View key={m.id} style={{ width: '32.6%' }}>

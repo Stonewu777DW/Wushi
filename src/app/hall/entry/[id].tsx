@@ -63,7 +63,7 @@ export default function EntryScreen() {
           </View>
         )}
         <Section title="The lore">
-          {lore.length === 0 && <Text style={ui.muted}>None yet. Open an event on the timeline and tag {entry.name}.</Text>}
+          {lore.length === 0 && <Text style={ui.muted}>None yet.</Text>}
           <View>{lore.map((l) => <LoreRow key={l.id} lore={l} />)}</View>
         </Section>
       </View>
@@ -126,7 +126,7 @@ function EditEntry({ entry, lore, close, reload }: { entry: Entry; lore: TaggedL
           ))}
         </ScrollView>
       ) : (
-        <Text style={ui.muted}>Tag {entry.name} on an event to pick a photo from it.</Text>
+        <Text style={ui.muted}>No photos yet.</Text>
       )}
       {error && <Text style={ui.error}>{error}</Text>}
       <SubmitButton label="Save" onPress={save} disabled={!name.trim()} />

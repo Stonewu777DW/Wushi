@@ -18,7 +18,7 @@ export default function SignInScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
-      <LoreHeader title="Welcome back"><Text style={ui.muted}>You stay signed in on this device.</Text></LoreHeader>
+      <LoreHeader title="Welcome back" />
       <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Username" autoCapitalize="none" autoCorrect={false}
         autoComplete="username" maxLength={20} value={username} onChangeText={setUsername} />
       <PasswordInput placeholder="Password" value={password} onChangeText={setPassword} onSubmitEditing={ready ? submit : undefined} />

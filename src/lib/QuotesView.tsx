@@ -110,10 +110,7 @@ function Channel() {
   if (quotes.length === 0) {
     return (
       <View style={{ gap: 20, paddingTop: 24 }}>
-        <View style={{ gap: 6 }}>
-          <Text style={quoteType('')}>“Someone should write that down.”</Text>
-          <Text style={ui.muted}>Save the first thing a friend should never live down.</Text>
-        </View>
+        <Text style={ui.title}>No quotes yet</Text>
         {add}
       </View>
     );

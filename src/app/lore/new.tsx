@@ -57,7 +57,6 @@ export default function NewLoreScreen() {
     return (
       <View style={ui.screen}>
         <Text style={ui.heading}>It takes {MIN_PEOPLE} to make lore</Text>
-        <Text style={ui.muted}>Get more of your friends in here first.</Text>
         <Link href="/group" style={ui.link}>Invite friends</Link>
       </View>
     );

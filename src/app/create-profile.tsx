@@ -43,10 +43,7 @@ export default function CreateProfileScreen() {
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 24 }} keyboardShouldPersistTaps="handled">
       <SetupSteps step={3} />
-      <View style={{ gap: 6 }}>
-        <Text accessibilityRole="header" style={ui.title}>Make your profile</Text>
-        <Text style={ui.muted}>Only people in your groups can see it.</Text>
-      </View>
+      <Text accessibilityRole="header" style={ui.title}>Make your profile</Text>
 
       <View style={[ui.card, styles.card]}>
         <Tap onPress={pick} disabled={uploading} label={photo ? 'Change photo' : 'Add a photo'}>

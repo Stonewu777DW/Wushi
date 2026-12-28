@@ -144,7 +144,7 @@ function Nominating({ season, members, people, me, act, reload }: PhaseProps) {
           </View>
         </View>
       ) : (
-        <Text style={ui.muted}>That's {MAX_AWARDS} awards, the most a season can have.</Text>
+        <Text style={ui.muted}>{MAX_AWARDS} awards is the most.</Text>
       )}
 
       <ConfirmButton
@@ -166,7 +166,6 @@ function Voting({ season, members, people, me, act }: PhaseProps) {
 
   return (
     <>
-      <Text style={ui.muted}>Votes are secret. Change yours any time before the reveal.</Text>
       {awards.map((award) => {
         const mine = season.votes.find((v) => v.award_id === award.id)?.nomination_id;
         return (
@@ -300,7 +299,6 @@ function SeasonScreen({ groupId, year }: { groupId: string; year: number }) {
             <Text style={ui.title}>{year > thisYear ? `${year} hasn't happened yet` : `No ${year} awards yet`}</Text>
             {year <= thisYear && (
               <>
-                <Text style={{ color: colors.muted }}>Everyone nominates, everyone votes in secret, then the winners are revealed one by one.</Text>
                 <SubmitButton label={`Start the ${year} awards`} onPress={() => act(() => startSeason(groupId, year))} />
               </>
             )}

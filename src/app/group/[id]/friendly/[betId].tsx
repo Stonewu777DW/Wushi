@@ -151,14 +151,13 @@ export default function FriendlyBetScreen() {
         <View style={ui.card}>
           <Text>Your line</Text>
           {bet.app_banks ? (
-            <Text style={ui.muted}>The app backs this one. No risk.</Text>
+            <Text style={ui.muted}>Backed by the app</Text>
           ) : (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Text style={ui.muted}>Held in case 80%+ bet right</Text>
               <WuCoin amount={bet.escrow_held} size={16} />
             </View>
           )}
-          <Text style={ui.muted}>Call the result when betting closes. Someone confirms. Or cancel and refund.</Text>
           <SubmitButton variant="danger" label="Cancel bet" onPress={() => run(() => cancelBet(bet.id))} />
         </View>
       )}
@@ -171,7 +170,7 @@ export default function FriendlyBetScreen() {
                 {isMaker ? 'You' : name(bet.maker_id)} proposed: {label(bet.proposed_side)} won
               </Text>
               {isMaker ? (
-                <Text style={ui.muted}>Waiting on someone to confirm. You can still change it.</Text>
+                <Text style={ui.muted}>Waiting on someone to confirm.</Text>
               ) : (
                 <Text style={ui.muted}>Pays out once someone confirms.</Text>
               )}

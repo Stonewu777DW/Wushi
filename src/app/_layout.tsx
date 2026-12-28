@@ -18,7 +18,7 @@ const PARENTS: Record<string, Href> = {
 function BackButton({ canGoBack, tintColor }: { canGoBack?: boolean; tintColor?: ColorValue }) {
   const pathname = usePathname();
   const { first } = useGlobalSearchParams<{ first?: string }>();
-  // Setup steps only go forward: the account exists and its code is shown once.
+  // Setup steps only go forward: the account already exists.
   if (pathname === '/create-profile' || (pathname === '/recovery' && first)) return null;
   const parent = pathname.slice(0, pathname.lastIndexOf('/'));
   // Wushi's feature screens (/group/<id>/...) go back to the Wushi tab; single-segment and lore pages to the timeline.
@@ -58,7 +58,7 @@ function RootStack() {
         <Stack.Screen name="create" options={{ title: 'Create', presentation: 'modal' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="profile" options={{ title: 'Your profile' }} />
-        <Stack.Screen name="recovery" options={{ title: 'Recovery code' }} />
+        <Stack.Screen name="recovery" options={{ title: 'Secret question' }} />
         <Stack.Screen name="create-profile" options={{ title: 'Your profile' }} />
         <Stack.Screen name="look" options={{ title: 'Group look' }} />
         <Stack.Screen name="member/[id]" options={{ title: '' }} />

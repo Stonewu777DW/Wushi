@@ -7,21 +7,21 @@ import { KindIcon, Tap } from '../lib/Card';
 import { colors, ui } from '../lib/ui';
 
 type IconName = keyof typeof Icon.glyphMap;
-type Option = { label: string; hint: string; icon: IconName; path: string; kind?: 'friendly' | 'event' | 'bracket' };
+type Option = { label: string; icon: IconName; path: string; kind?: 'friendly' | 'event' | 'bracket' };
 
 const LORE: Option[] = [
-  { label: 'Memory', hint: 'Something that happened. Photos, a clip or just words', icon: 'image-plus', path: '/lore/new?size=small' },
-  { label: 'Big event', hint: 'A trip or a big night. Everyone fills it, then you vote', icon: 'star-four-points-outline', path: '/lore/new?size=big' },
-  { label: 'Quote', hint: 'Someone said something insane', icon: 'format-quote-open', path: '/quotes/new' },
+  { label: 'Memory', icon: 'image-plus', path: '/lore/new?size=small' },
+  { label: 'Big event', icon: 'star-four-points-outline', path: '/lore/new?size=big' },
+  { label: 'Quote', icon: 'format-quote-open', path: '/quotes/new' },
 ];
 
 // Paths under the active group. Custom activities are general events (kind 'other'), so they share the event screen.
 const WUSHI: Option[] = [
-  { label: 'Friend bet', hint: 'Call it, friends bet', kind: 'friendly', icon: 'handshake', path: 'friendly/new' },
-  { label: 'Golf for coins', hint: 'Play a round for the pot', kind: 'event', icon: 'golf', path: 'events/new?kind=golf' },
-  { label: 'Poker night', hint: 'Chips decide the pot', kind: 'event', icon: 'cards-playing', path: 'events/new?kind=poker' },
-  { label: 'Other game', hint: 'Anything else, you pick the winner', kind: 'event', icon: 'flag-variant', path: 'events/new?kind=other' },
-  { label: 'Bracket', hint: 'Pick winners, best bracket wins', kind: 'bracket', icon: 'tournament', path: 'brackets/new' },
+  { label: 'Friend bet', kind: 'friendly', icon: 'handshake', path: 'friendly/new' },
+  { label: 'Golf for coins', kind: 'event', icon: 'golf', path: 'events/new?kind=golf' },
+  { label: 'Poker night', kind: 'event', icon: 'cards-playing', path: 'events/new?kind=poker' },
+  { label: 'Other game', kind: 'event', icon: 'flag-variant', path: 'events/new?kind=other' },
+  { label: 'Bracket', kind: 'bracket', icon: 'tournament', path: 'brackets/new' },
 ];
 
 // The center + sheet. Each option replaces this sheet with the create screen,
@@ -47,10 +47,7 @@ export default function CreateSheet() {
           <Icon name={o.icon} size={24} color={colors.onAccent} />
         </View>
       )}
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontWeight: '800', fontSize: 17 }}>{o.label}</Text>
-        <Text style={ui.muted}>{o.hint}</Text>
-      </View>
+      <Text style={{ flex: 1, fontWeight: '800', fontSize: 17 }}>{o.label}</Text>
       <Icon name="chevron-right" size={18} color={colors.muted} />
     </Tap>
   );

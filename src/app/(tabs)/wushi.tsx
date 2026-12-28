@@ -160,7 +160,7 @@ function Sections({ data, balance, base, me, now, slip, onDone }: {
 
       <Section title="Friend bets" href={`${base}/friendly` as Href}>
         {friendBets.slice(0, FRIEND_BETS).map((a) => <FriendBetCard key={a.id} a={a} people={people} me={me} now={now} />)}
-        {friendBets.length === 0 && <Text style={ui.muted}>Nothing open. What will your friends get wrong next?</Text>}
+        {friendBets.length === 0 && <Text style={ui.muted}>Nothing open.</Text>}
         <Tap href={`${base}/friendly/new` as Href} style={friendBets.length === 0 ? ui.button : ui.buttonOutline}>
           <Text style={friendBets.length === 0 ? ui.buttonText : ui.buttonOutlineText}>Make a bet</Text>
         </Tap>

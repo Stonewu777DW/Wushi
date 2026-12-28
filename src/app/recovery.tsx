@@ -1,58 +1,53 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ScrollView, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { RecoveryCode } from '../lib/Recovery';
+import { PasswordInput } from '../lib/PasswordInput';
 import { SetupSteps } from '../lib/SetupSteps';
 import { SubmitButton } from '../lib/SubmitButton';
 import { Text } from '../lib/Text';
 import { finishSetup } from '../lib/account';
 import { useSession } from '../lib/session';
 import { supabase } from '../lib/supabase';
-import { colors, ui } from '../lib/ui';
+import { colors, placeholder, ui } from '../lib/ui';
 
-// Makes a recovery code. ?first=1 is the step an account without one is sent to: the code is already there, and Done moves on.
+// Your own question and answer, for a forgotten password. ?first=1 is the step an account without one is sent to.
 export default function RecoveryScreen() {
   const first = useLocalSearchParams<{ first?: string }>().first === '1';
   const me = useSession().session!.user.id;
-  const [code, setCode] = useState<string | null>(null);
+  const [question, setQuestion] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [needsProfile, setNeedsProfile] = useState(false); // no name yet: a new account, with the profile step still to come
-
-  const make = useCallback(async () => {
-    const { data, error } = await supabase.rpc('create_recovery_code');
-    setError(error?.message ?? null);
-    if (data) setCode(data);
-  }, []);
+  const ready = !!question.trim() && !!answer.trim() && (first || !!password);
 
   useEffect(() => {
-    if (!first) return;
-    void supabase.from('profiles').select('display_name').eq('id', me).single().then(({ data }) => setNeedsProfile(data?.display_name === null));
-    void make();
-  }, [first, make, me]);
+    if (first) void supabase.from('profiles').select('display_name').eq('id', me).single().then(({ data }) => setNeedsProfile(data?.display_name === null));
+  }, [first, me]);
 
-  async function done() {
-    if (first) {
-      if (needsProfile) router.replace('/create-profile');
-      else await finishSetup();
-    } else if (router.canGoBack()) router.back();
-    else router.replace('/profile');
+  async function save() {
+    const { data: saved, error } = await supabase.rpc('set_recovery_question', { new_question: question, answer, password: first ? null : password });
+    if (error) return setError(error.message);
+    if (!saved) return setError('Invalid password');
+    if (!first) return router.canGoBack() ? router.back() : router.replace('/profile');
+    if (needsProfile) router.replace('/create-profile');
+    else await finishSetup();
   }
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 24 }}>
-      {first && needsProfile && <SetupSteps step={2} />}
-      <View style={{ gap: 6 }}>
-        <Text accessibilityRole="header" style={ui.title}>{code || first ? 'Save this code' : 'Get a new code'}</Text>
-        <Text style={ui.muted}>
-          {code || first ? "Klore has no email to reach you, so this is the only way back in if you forget your password." : 'It gets you back in if you forget your password. Your old code stops working.'}
-        </Text>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 24 }} keyboardShouldPersistTaps="handled">
+      {needsProfile && <SetupSteps step={2} />}
+      <Text accessibilityRole="header" style={ui.title}>Your secret question</Text>
+      <View style={{ gap: 12 }}>
+        <TextInput style={ui.input} accessibilityLabel="Question" placeholderTextColor={placeholder} placeholder="What did I name my first car?" maxLength={120}
+          value={question} onChangeText={setQuestion} />
+        <TextInput style={ui.input} accessibilityLabel="Answer" placeholderTextColor={placeholder} placeholder="Answer only you know" autoCapitalize="none" autoCorrect={false}
+          autoComplete="off" maxLength={60} value={answer} onChangeText={setAnswer} />
+        {!first && <PasswordInput placeholder="Current password" value={password} onChangeText={setPassword} />}
+        <Text style={ui.muted}>Anyone can see the question. If a friend knows the answer, they can get into your account.</Text>
       </View>
-      {code && <RecoveryCode code={code} />}
       {error && <Text style={ui.error}>{error}</Text>}
-      {code ? <SubmitButton label="I saved it" onPress={done} />
-        : first && !error ? <ActivityIndicator color={colors.accent} />
-        : <SubmitButton label={error ? 'Try again' : 'Make a new code'} onPress={make} />}
-      {first && error && <SubmitButton variant="outline" label="Skip for now" onPress={done} />}
+      <SubmitButton label="Save" disabled={!ready} onPress={save} />
     </ScrollView>
   );
 }

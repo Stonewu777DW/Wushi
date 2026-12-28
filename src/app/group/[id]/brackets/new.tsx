@@ -72,9 +72,6 @@ export default function NewBracketScreen() {
       <DayPicker initial={1} onChange={setDay} />
       <TextInput style={ui.input} placeholder="Time, e.g. 7pm or 19:30" placeholderTextColor={placeholder} maxLength={8} value={time} onChangeText={setTime} />
       {!clock && <Text style={ui.error}>Enter a time like 7pm, 7:30 pm or 19:30.</Text>}
-      <Text style={ui.muted}>
-        Picks stay hidden till they lock. Most points takes the pot.
-      </Text>
 
       {error && <Text style={ui.error}>{error}</Text>}
       <SubmitButton label="Create bracket" disabled={!valid} onPress={create} />

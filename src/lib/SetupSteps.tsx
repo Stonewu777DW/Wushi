@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import { Text } from './Text';
 import { colors, ui } from './ui';
 
-// Where a new account is: 1 username and password, 2 recovery code, 3 profile.
+// Where a new account is: 1 username, contact and password, 2 secret question, 3 profile.
 export function SetupSteps({ step }: { step: 1 | 2 | 3 }) {
   return (
     <View style={{ gap: 8 }}>

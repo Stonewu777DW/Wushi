@@ -52,7 +52,7 @@ export default function EventsScreen() {
         data={rows ?? []}
         keyExtractor={(e) => e.id}
         contentContainerStyle={{ gap: 10 }}
-        ListEmptyComponent={rows ? <Text style={ui.muted}>No events yet. Playing golf or poker? Host one.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
+        ListEmptyComponent={rows ? <Text style={ui.muted}>No events yet.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
         renderItem={({ item }) => {
           const players = item.event_players[0]?.count ?? 0;
           return (
