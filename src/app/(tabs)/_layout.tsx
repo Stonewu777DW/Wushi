@@ -1,13 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../../lib/Text';
-import { takeJustSignedUp } from '../../lib/account';
+import { continueSetup } from '../../lib/account';
 import { GroupIcon } from '../../lib/GroupIcon';
 import { useActiveGroup } from '../../lib/activeGroup';
-import { openPendingInvite } from '../../lib/invite';
 import { useSession } from '../../lib/session';
 import { useUnreadCount } from '../../lib/notifications';
 import { colors, ui } from '../../lib/ui';
@@ -71,14 +70,11 @@ function CreateButton() {
 
 export default function TabsLayout() {
   const { reload, group, loading } = useActiveGroup();
-  // Signing in always lands here. A new account saves its recovery code first; then, or on a plain sign in,
-  // back to the invite that brought them.
-  useEffect(() => {
-    if (takeJustSignedUp()) router.replace('/recovery?first=1');
-    else void openPendingInvite();
-  }, []);
+  // Signing in and reopening the app land here, so this is where unfinished setup is picked up.
+  const [checked, setChecked] = useState(false);
+  useEffect(() => void continueSetup().then(() => setChecked(true)), []);
   // Every tab is about the active group, so without one there is only the welcome screen.
-  if (!group) return loading ? <View style={ui.screen}><ActivityIndicator color={colors.accent} /></View> : <Welcome />;
+  if (!group) return loading || !checked ? <View style={ui.screen}><ActivityIndicator color={colors.accent} /></View> : <Welcome />;
   return (
     <Tabs
       // Refresh groups and balance whenever a tab comes back into view (e.g. after placing a bet).

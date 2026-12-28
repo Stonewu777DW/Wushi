@@ -9,6 +9,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 create table auth.users (id uuid primary key default gen_random_uuid(), aud text, role text, email text unique,
   encrypted_password text, raw_user_meta_data jsonb, created_at timestamptz default now(), updated_at timestamptz default now());
+create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users on delete cascade);
 create function auth.uid() returns uuid language sql stable as $$
   select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid $$;
 create function auth.role() returns text language sql stable as $$

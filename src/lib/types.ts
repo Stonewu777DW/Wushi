@@ -13,6 +13,8 @@ export type Group = {
   id: string;
   name: string;
   invite_code: string;
+  invite_expires_at: string;
+  owner_id: string | null; // null only once everyone has left
   starting_coins: number;
   created_by: string;
   created_at: string;
@@ -25,6 +27,9 @@ export type InvitePreview = Pick<Group, 'name' | 'theme' | 'icon_url'> & {
   member_count: number;
   faces: { name: string; url: string | null }[]; // the first few members
   joined: boolean;
+  started_on: string; // a plain date
+  started_by: string;
+  memory_count: number;
 };
 
 export type Standing = { user_id: string; name: string; avatar_url: string | null; balance: number };

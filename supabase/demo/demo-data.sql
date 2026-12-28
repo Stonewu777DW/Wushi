@@ -49,6 +49,12 @@ begin
     perform join_group(code);
   end loop;
 
+  -- The first real account owns the demo, so there is someone to try the owner's controls.
+  if first_real is not null then
+    perform set_config('request.jwt.claims', json_build_object('sub', jay)::text, true);
+    perform set_owner(g, first_real);
+  end if;
+
   -- Sports: bets go on REAL upcoming games synced from The Odds API (none if the feeds are empty).
   -- One fake finished NFL game ('demo-nfl-done', in the past) gives settled history and "Recent results".
   delete from games where id like 'demo-%';

@@ -1,11 +1,11 @@
--- Rules of migration 0015, run against the local stack: psql -h localhost -p 5433 -U postgres -v ON_ERROR_STOP=1 -f dev/local/klore.test.sql app
+-- Rules of migrations 0015 and up, run against the local stack: psql -h localhost -p 5433 -U postgres -v ON_ERROR_STOP=1 -f dev/local/klore.test.sql app
 -- Everything is rolled back. No output but "klore rules ok" means it passed.
 \set QUIET on
 \set ON_ERROR_STOP on
 begin;
 create temp table t (k text primary key, v uuid); grant all on t to authenticated, anon;
 create function pg_temp.id(key text) returns uuid language sql as $$ select v from t where k = key $$;
-create function pg_temp.act(username text) returns void language sql as $$
+create function pg_temp.act(username text) returns void language sql security definer as $$
   select set_config('request.jwt.claims', json_build_object('sub', (select id from profiles p where p.username = act.username), 'role', 'authenticated')::text, true) $$;
 create function pg_temp.fails(cmd text, expected text) returns void language plpgsql as $$
 begin
@@ -181,15 +181,16 @@ select pg_temp.fails(format('insert into storage.objects (bucket_id, name) value
 
 -- Recovery code: works signed out, once.
 select pg_temp.act('demo_lee');
+reset role; delete from recovery_codes; set local role authenticated; -- start.sh made one for everybody
 select pg_temp.ok(recovery_code_made() is null, 'no recovery code yet');
 select create_recovery_code() as code \gset
 select pg_temp.ok(recovery_code_made() is not null, 'recovery code made');
 set local role anon;
 select pg_temp.fails('select create_recovery_code()', 'permission denied');
 select set_config('request.jwt.claims', '', true) \g /dev/null
-select pg_temp.fails('select reset_password(''demo_lee'', ''0000-0000-0000-0000'', ''newpassword'')', 'Wrong username');
-select reset_password('Demo_Lee', lower(:'code'), 'newpassword') as next \gset
-select pg_temp.fails(format('select reset_password(''demo_lee'', %L, ''another1'')', :'code'), 'Wrong username');
+select pg_temp.fails('select reset_password(''demo_lee'', ''0000-0000-0000-0000'', ''newpassword!'')', 'Wrong username');
+select reset_password('Demo_Lee', lower(:'code'), 'newpassword!') as next \gset
+select pg_temp.fails(format('select reset_password(''demo_lee'', %L, ''another1!'')', :'code'), 'Wrong username');
 select pg_temp.ok((select count(*) = 0 from recovery_codes), 'codes are unreadable');
 
 -- Invite preview: works signed out, says nothing for a wrong code.
@@ -199,6 +200,89 @@ set local role anon;
 select pg_temp.ok((select name = 'Wushi Demo' and member_count >= 5 and jsonb_array_length(faces) = 4 and not joined from preview_invite(lower(:'invite'))), 'invite preview signed out');
 select pg_temp.ok((select count(*) = 0 from preview_invite('nope')), 'wrong invite shows nothing');
 reset role;
-select pg_temp.ok((select encrypted_password = extensions.crypt('newpassword', encrypted_password) from auth.users where email like 'demo_lee%'), 'password changed');
+select pg_temp.ok((select encrypted_password = extensions.crypt('newpassword!', encrypted_password) from auth.users where email like 'demo_lee%'), 'password changed');
+-- Password rule and signing out other devices on a reset.
+set local role authenticated; select pg_temp.act('demo_lee');
+select create_recovery_code() as code \gset
+reset role;
+insert into auth.sessions (user_id) values (pg_temp.id('lee')), (pg_temp.id('kim'));
+insert into push_subscriptions (endpoint, user_id, keys) values ('https://push.test/lee', pg_temp.id('lee'), '{}');
+set local role anon;
+select pg_temp.fails(format('select reset_password(''demo_lee'', %L, ''short1!'')', :'code'), 'at least 8 characters');
+select pg_temp.fails(format('select reset_password(''demo_lee'', %L, ''longenough1'')', :'code'), 'special character');
+select reset_password('demo_lee', :'code', 'longenough1!') \g /dev/null
+reset role;
+select pg_temp.ok((select count(*) = 0 from auth.sessions where user_id = pg_temp.id('lee')), 'reset signs out every device');
+select pg_temp.ok((select count(*) = 1 from auth.sessions where user_id = pg_temp.id('kim')), 'and nobody else');
+select pg_temp.ok((select count(*) = 0 from push_subscriptions where user_id = pg_temp.id('lee')), 'reset stops phone notifications too');
+
+-- Profiles: yourself and people you share a group with.
+set local role authenticated;
+select pg_temp.act('outsider');
+select pg_temp.ok((select array_agg(username) = '{outsider}' from profiles), 'a stranger sees only their own profile');
+select pg_temp.ok((select count(*) = 0 from fantasy_teams), 'a stranger sees no fantasy teams');
+select pg_temp.act('demo_kim');
+select pg_temp.ok(not exists (select 1 from profiles where username = 'outsider') and exists (select 1 from profiles where username = 'demo_lee'), 'members see each other only');
+
+-- Owner: the maker of the group.
+select pg_temp.act('outsider');
+insert into t select 'n', id from create_group('New crew');
+select pg_temp.ok((select owner_id = auth.uid() from groups where id = pg_temp.id('n')), 'the maker owns the group');
+select pg_temp.ok((select invite_expires_at between now() + interval '6 days' and now() + interval '7 days' from groups where id = pg_temp.id('n')), 'an invite lasts 7 days');
+select pg_temp.fails('update groups set owner_id = auth.uid()', 'permission denied');
+select pg_temp.fails('update groups set invite_expires_at = now()', 'permission denied');
+
+-- Invites: a new link kills the old one, an expired one shows and joins nothing.
+select invite_code as old from groups where id = pg_temp.id('n') \gset
+select pg_temp.act('demo_kim');
+select pg_temp.fails(format('select new_invite(%L)', pg_temp.id('n')), 'Not a member');
+select pg_temp.act('outsider');
+select invite_code as fresh from new_invite(pg_temp.id('n')) \gset
+select pg_temp.ok(:'fresh' <> :'old' and length(:'fresh') = 16, 'new invite code');
+select pg_temp.act('demo_kim');
+select pg_temp.fails(format('select join_group(%L)', :'old'), 'expired');
+select join_group(:'fresh') \g /dev/null
+select pg_temp.act('demo_lee'); select join_group(:'fresh') \g /dev/null
+reset role; update groups set invite_expires_at = now() - interval '1 minute' where id = pg_temp.id('n'); set local role authenticated;
+select pg_temp.act('demo_max');
+select pg_temp.fails(format('select join_group(%L)', :'fresh'), 'expired');
+select pg_temp.ok((select count(*) = 0 from preview_invite(:'fresh')), 'expired invite shows nothing');
+select pg_temp.act('demo_kim');
+select pg_temp.ok((select joined and started_by = 'outsider' and memory_count = 0 from preview_invite(:'fresh')), 'members can still open it');
+
+-- Removing: owner only, and the link they know stops working. Bets they ran are called off, stakes go back.
+insert into t select 'fb', id from create_friendly_bet(pg_temp.id('n'), 'Kim is late', 'Yes', 'No', null, now() + interval '1 day', 'small', true);
+select pg_temp.act('demo_lee');
+select place_friendly_wager(pg_temp.id('fb'), 'a', 20) \g /dev/null
+select pg_temp.fails(format('select remove_member(%L, %L)', pg_temp.id('n'), pg_temp.id('kim')), 'Only the owner');
+select pg_temp.fails(format('select set_owner(%L, %L)', pg_temp.id('n'), pg_temp.id('lee')), 'Only the owner');
+select pg_temp.act('outsider');
+select pg_temp.fails(format('select remove_member(%L, auth.uid())', pg_temp.id('n')), 'Leave the group instead');
+select invite_code as before from new_invite(pg_temp.id('n')) \gset
+select remove_member(pg_temp.id('n'), pg_temp.id('kim')) \g /dev/null
+select pg_temp.ok(not exists (select 1 from group_members where group_id = pg_temp.id('n') and user_id = pg_temp.id('kim')), 'removed');
+select pg_temp.ok((select invite_code <> :'before' from groups where id = pg_temp.id('n')), 'removing changes the link');
+select pg_temp.ok((select balance = 1000 from group_balances where group_id = pg_temp.id('n') and user_id = pg_temp.id('lee')), 'stake refunded');
+select pg_temp.act('demo_kim');
+select pg_temp.ok(not exists (select 1 from groups where id = pg_temp.id('n')) and not exists (select 1 from profiles where username = 'outsider'), 'a removed member sees nothing');
+select pg_temp.fails(format('select join_group(%L)', :'before'), 'expired');
+
+-- Leaving: anyone, but the owner hands over first. Coming back gives no second set of starting coins.
+select pg_temp.act('outsider');
+select pg_temp.fails(format('select leave_group(%L)', pg_temp.id('n')), 'new owner');
+select pg_temp.fails(format('select set_owner(%L, %L)', pg_temp.id('n'), pg_temp.id('kim')), 'not in this group');
+select set_owner(pg_temp.id('n'), pg_temp.id('lee')) \g /dev/null
+select invite_code as fresh from groups where id = pg_temp.id('n') \gset
+select leave_group(pg_temp.id('n')) \g /dev/null
+select pg_temp.ok((select count(*) = 0 from groups), 'left');
+select join_group(:'fresh') \g /dev/null
+select pg_temp.ok((select balance = 1000 from group_balances where group_id = pg_temp.id('n') and user_id = auth.uid()), 'starting coins once');
+select leave_group(pg_temp.id('n')) \g /dev/null
+select pg_temp.act('demo_lee'); select leave_group(pg_temp.id('n')) \g /dev/null
+reset role;
+select pg_temp.ok((select owner_id is null from groups where id = pg_temp.id('n')), 'the last one out may be the owner');
+set local role anon;
+select pg_temp.fails(format('select leave_group(%L)', pg_temp.id('n')), 'permission denied');
+reset role;
 rollback;
 \echo klore rules ok

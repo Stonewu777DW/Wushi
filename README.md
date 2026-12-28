@@ -4,7 +4,7 @@ Where a friend group's lore is kept: a shared timeline of big events and small m
 
 ## Setup
 
-1. Create a Supabase project. Under Authentication > Sign In / Providers > Email, turn off "Confirm email". Accounts are username + password; the app maps each username to a placeholder email that never receives mail.
+1. Create a Supabase project. Under Authentication > Sign In / Providers > Email, turn off "Confirm email" and set the minimum password length to 8 (the app also asks for a special character). Accounts are username + password; the app maps each username to a placeholder email that never receives mail.
 2. Run `supabase/migrations/*.sql` in order (SQL editor, or `supabase db push`). `0002` creates the public `avatars` storage bucket.
 3. `cp .env.example .env` (it already points at the shared Supabase project).
 4. `npm install && npx expo start`
@@ -23,7 +23,7 @@ Where a friend group's lore is kept: a shared timeline of big events and small m
 
 ### Install on a phone
 
-The web build is an installable app (no app store): `public/manifest.json` + `public/index.html` (Apple home-screen tags). Friends open https://wushi.expo.app in Safari (iPhone) or Chrome (Android) and use "Add to Home Screen"; the sign-in screen shows how.
+The web build is an installable app (no app store): `public/manifest.json` + `public/index.html` (Apple home-screen tags). Friends open https://wushi.expo.app in Safari (iPhone) or Chrome (Android) and use "Add to Home Screen"; the start screen shows how.
 
 `.github/workflows/keep-alive.yml` reads the database every 3 days so the free-tier Supabase project never pauses (a paused project shows "Failed to fetch" in the app).
 

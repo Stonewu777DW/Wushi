@@ -20,6 +20,9 @@ q -c "insert into auth.users (email, raw_user_meta_data) values ('stone@users.wu
 q -f "$root/supabase/demo/demo-data.sql"
 q -c "update auth.users set encrypted_password = extensions.crypt('password', extensions.gen_salt('bf', 4))"
 
+# Without a recovery code every first sign in would stop at "Save this code".
+q -c "select new_recovery_code(id) from profiles" >/dev/null
+
 pgrst=${POSTGREST:-/opt/pgrst/postgrest}
 if [ ! -x "$pgrst" ]; then
   curl -sSL https://github.com/PostgREST/postgrest/releases/download/v12.2.3/postgrest-v12.2.3-linux-static-x64.tar.xz | tar xJ -C $data/bin

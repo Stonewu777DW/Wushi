@@ -1,16 +1,18 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import { useFocusEffect, type Href } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Avatar } from '../../lib/Avatar';
 import { Tap } from '../../lib/Card';
+import { Confirm } from '../../lib/Confirm';
 import { GroupIcon } from '../../lib/GroupIcon';
+import { InviteBox } from '../../lib/InviteBox';
 import { Text } from '../../lib/Text';
 import { useActiveGroup } from '../../lib/activeGroup';
-import { inviteUrl, shareInvite } from '../../lib/invite';
 import { fetchMembers, type Member } from '../../lib/members';
 import { useSession } from '../../lib/session';
 import { supabase } from '../../lib/supabase';
+import type { Group } from '../../lib/types';
 import { colors, ui } from '../../lib/ui';
 
 // Shown on the meter only, nothing enforces it yet. 1 GB is what the free Supabase plan holds.
@@ -35,16 +37,14 @@ function Row({ icon, label, href }: { icon: keyof typeof Icon.glyphMap; label: s
 }
 
 export default function GroupScreen() {
-  const { group, loading } = useActiveGroup();
+  const { group, loading, reload } = useActiveGroup();
   const me = useSession().session!.user.id;
   const [data, setData] = useState<{ groupId: string; members: Member[]; bytes: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [inviteStatus, setInviteStatus] = useState<string | null>(null);
   const groupId = group?.id;
 
   useFocusEffect(
     useCallback(() => {
-      setInviteStatus(null);
       if (!groupId) return;
       let live = true; // a slow answer for the previous group must not land on this one
       Promise.all([fetchMembers(groupId), fetchStorage(groupId)]).then(
@@ -99,21 +99,14 @@ export default function GroupScreen() {
             {shown.members.map((m) => (
               <Tap key={m.id} href={`/member/${m.id}`} style={styles.face}>
                 <Avatar url={m.avatar_url} name={m.name} size={84} ring={m.id === me ? colors.accent : undefined} />
-                <Text numberOfLines={1} style={styles.faceName}>{m.name}</Text>
+                <View style={{ alignItems: 'center', maxWidth: '100%' }}>
+                  <Text numberOfLines={1} style={styles.faceName}>{m.name}</Text>
+                  {m.id === group.owner_id && <Text style={ui.muted}>Owner</Text>}
+                </View>
               </Tap>
             ))}
-            <Tap
-              onPress={() => shareInvite(group).then(
-                (r) => setInviteStatus(r === 'copied' ? 'Invite link copied. Send it to a friend.' : null),
-                () => setInviteStatus(`Send this link to a friend: ${inviteUrl(group.invite_code)}`),
-              )}
-              style={styles.face}
-            >
-              <View style={styles.invite}><Icon name="plus" size={32} color={colors.accent} /></View>
-              <Text style={[styles.faceName, { color: colors.accent }]}>Invite</Text>
-            </Tap>
           </View>
-          {inviteStatus && <Text style={[ui.muted, { textAlign: 'center' }]}>{inviteStatus}</Text>}
+          <InviteBox key={group.id} group={group} />
         </View>
       )}
 
@@ -133,7 +126,27 @@ export default function GroupScreen() {
         <Row icon="account-outline" label="Your profile" href="/profile" />
         <Row icon="swap-horizontal" label="Switch or add a group" href="/groups" />
       </View>
+
+      {shown && <Leave key={group.id} group={group} me={me} alone={shown.members.length === 1} onLeft={reload} />}
     </ScrollView>
+  );
+}
+
+function Leave({ group, me, alone, onLeft }: { group: Group; me: string; alone: boolean; onLeft: () => Promise<void> }) {
+  async function leave() {
+    const { error } = await supabase.rpc('leave_group', { g: group.id });
+    if (error) return error.message;
+    await onLeft();
+    router.replace('/');
+    return null;
+  }
+  if (group.owner_id === me && !alone) {
+    return <Confirm danger label="Leave group" question="You own this group. Pick a new owner first: tap a member, then Make owner." />;
+  }
+  return (
+    <Confirm danger label="Leave group" onConfirm={leave} question={alone
+      ? "You're the last one here. Once you leave, nobody can open this group again."
+      : 'Your lore stays with the group. Open bets, events and brackets you run are called off and everyone gets their stake back.'} />
   );
 }
 
@@ -143,7 +156,6 @@ const styles = StyleSheet.create({
   faces: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 20 },
   face: { width: '33.33%', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
   faceName: { fontWeight: '700', fontSize: 15, maxWidth: '100%' },
-  invite: { width: 84, height: 84, borderRadius: 42, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.accentLine, alignItems: 'center', justifyContent: 'center' },
   track: { height: 8, borderRadius: 4, backgroundColor: colors.border, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, borderTopWidth: 1, borderColor: colors.border },
 });

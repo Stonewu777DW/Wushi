@@ -39,6 +39,7 @@ export async function openPendingInvite() {
   const code = await AsyncStorage.getItem(PENDING_KEY);
   if (!code) return false;
   await AsyncStorage.removeItem(PENDING_KEY);
-  router.replace(`/join/${code}`);
+  // The invite may still be open underneath, from before signing up: go back to it rather than open a second one.
+  router.dismissTo(`/join/${code}`);
   return true;
 }

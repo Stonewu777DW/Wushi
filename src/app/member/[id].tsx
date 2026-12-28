@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Avatar } from '../../lib/Avatar';
 import { Section, Tap } from '../../lib/Card';
+import { Confirm } from '../../lib/Confirm';
 import { Text } from '../../lib/Text';
 import { WuCoin } from '../../lib/WuCoin';
 import { useActiveGroup, useGroupTheme } from '../../lib/activeGroup';
@@ -101,7 +102,7 @@ function LoreLine({ lore }: { lore: LoreRow }) {
 
 export default function MemberScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { group, loading } = useActiveGroup();
+  const { group, loading, reload } = useActiveGroup();
   const { coinName } = useGroupTheme();
   const me = useSession().session!.user.id;
   const isMe = me === id;
@@ -132,13 +133,22 @@ export default function MemberScreen() {
   if (page === null || (!group && !loading)) return <View style={ui.screen}><Text style={ui.muted}>This person isn’t in the group.</Text></View>;
   if (!page) return <View style={ui.screen}><ActivityIndicator color={colors.accent} /></View>;
 
+  // Owner only. Both change the group, so the app's copy of it is reloaded.
+  async function manage(fn: 'set_owner' | 'remove_member', args: Record<string, string>) {
+    const { error } = await supabase.rpc(fn, { g: groupId, ...args });
+    if (error) return error.message;
+    await reload();
+    if (fn === 'remove_member') router.replace('/group');
+    return null;
+  }
+
   const { member, lore, quotes, trophies, balance, month } = page;
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 32 }}>
       <View style={{ alignItems: 'center', gap: 6 }}>
         <Avatar url={member.avatar_url} name={member.name} size={112} ring={colors.accent} />
         <Text style={[ui.title, { marginTop: 8, textAlign: 'center' }]}>{member.name}</Text>
-        <Text style={ui.muted}>@{member.username}</Text>
+        <Text style={ui.muted}>@{member.username}{group?.owner_id === id ? ', owner of the group' : ''}</Text>
         {member.bio && <Text style={{ textAlign: 'center', marginTop: 4 }}>{member.bio}</Text>}
         {isMe && <Tap href="/profile" style={[ui.pill, { marginTop: 8 }]}><Text style={ui.link}>Edit profile</Text></Tap>}
       </View>
@@ -185,6 +195,14 @@ export default function MemberScreen() {
           <Tap onPress={() => setAllLore(true)}><Text style={ui.link}>Show all {lore.length}</Text></Tap>
         )}
       </Section>
+
+      {group?.owner_id === me && !isMe && (
+        <View>
+          <Confirm label="Make owner" question={`${member.name} becomes the owner and you stop being it. Only the owner can remove people.`} onConfirm={() => manage('set_owner', { new_owner: id })} />
+          <Confirm danger label="Remove from group" question={`${member.name} loses access to everything here. The lore they added stays. Open bets, events and brackets they run are called off and stakes go back. The invite link changes too.`}
+            onConfirm={() => manage('remove_member', { u: id })} />
+        </View>
+      )}
     </ScrollView>
   );
 }

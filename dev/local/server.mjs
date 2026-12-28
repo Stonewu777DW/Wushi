@@ -22,7 +22,7 @@ const sub = (req) => { try { return JSON.parse(Buffer.from((req.headers.authoriz
 const sql = (text, vars = {}) => execFileSync('psql', ['-h', 'localhost', '-p', '5433', '-U', 'postgres', '-AtqX', '-v', 'ON_ERROR_STOP=1',
   ...Object.entries(vars).flatMap(([k, v]) => ['-v', `${k}=${v}`]), 'app'], { input: text, stdio: ['pipe', 'pipe', 'pipe'] }).toString().trim();
 const userJson = (where, vars) => { const r = sql(`select json_build_object('id', id, 'aud', 'authenticated', 'role', 'authenticated', 'email', email, 'user_metadata', raw_user_meta_data, 'app_metadata', '{}'::json, 'created_at', created_at) from auth.users where ${where}`, vars); return r ? JSON.parse(r) : null; };
-const session = (user) => ({ access_token: jwt({ sub: user.id, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 86400 }), token_type: 'bearer', expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, refresh_token: user.id, user });
+const session = (user) => ({ access_token: jwt({ sub: user.id, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 86400 }), token_type: 'bearer', expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, refresh_token: sql(`insert into auth.sessions (user_id) values (:'id') returning id`, { id: user.id }), user });
 
 function auth(req, url, body) {
   const data = body.length ? JSON.parse(body) : {};
@@ -35,7 +35,7 @@ function auth(req, url, body) {
   }
   if (url.pathname === '/auth/v1/token') {
     const user = url.searchParams.get('grant_type') === 'refresh_token'
-      ? userJson(`id = :'id'`, { id: data.refresh_token })
+      ? userJson(`id = (select user_id from auth.sessions where id::text = :'id')`, { id: data.refresh_token })
       : userJson(`email = :'email' and encrypted_password = extensions.crypt(:'pw', encrypted_password)`, { email: data.email, pw: data.password });
     return user ? [200, session(user)] : [400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' }];
   }
