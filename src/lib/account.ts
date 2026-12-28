@@ -65,12 +65,19 @@ export async function resetAsked() {
 
 // Runs each time the app opens signed in. An account without a secret question, new or from before Klore, makes one first.
 // A failed check changes nothing: it runs again next time.
+let later = false; // left setup with the back arrow: asked again when the app next opens
 export async function continueSetup() {
+  if (later) return;
   const { data: { session } } = await supabase.auth.getSession();
   const { data, error } = await supabase.rpc('recovery_question', { for_username: session!.user.email!.split('@')[0] });
   if (data === null && !error) router.replace('/recovery?first=1');
   else if (await resetAsked()) router.push('/reset-request');
   else await openPendingInvite();
+}
+
+export async function leaveSetup() {
+  later = true;
+  await finishSetup();
 }
 
 // The end of the setup steps: on to the invite that brought them here, or into the app.

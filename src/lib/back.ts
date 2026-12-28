@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { Platform, type ViewInstance } from 'react-native';
 import { router, useGlobalSearchParams, usePathname, type Href } from 'expo-router';
+import { leaveSetup } from './account';
 
 // The tabs in the order of the tab bar.
 const TABS: Href[] = ['/', '/wushi', '/hall', '/group'];
@@ -28,8 +29,9 @@ function parentOf(pathname: string): Href {
 export function useBack(): (() => void) | null {
   const pathname = usePathname();
   const { first } = useGlobalSearchParams<{ first?: string }>();
-  // Setup steps only go forward: the account already exists.
-  if (pathname === '/' || pathname === '/start' || pathname === '/create-profile' || (pathname === '/recovery' && first)) return null;
+  if (pathname === '/' || pathname === '/start') return null;
+  // The account already exists, so there is no step to go back to: this leaves setup for the app.
+  if (pathname === '/create-profile' || (pathname === '/recovery' && first)) return () => void leaveSetup();
   if (TABS.includes(pathname as Href)) return () => router.navigate('/');
   return () => (router.canGoBack() ? router.back() : router.replace(parentOf(pathname)));
 }
