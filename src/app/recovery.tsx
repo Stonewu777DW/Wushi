@@ -45,7 +45,7 @@ export default function RecoveryScreen() {
         <TextInput style={ui.input} accessibilityLabel="Answer" placeholderTextColor={placeholder} placeholder="Answer only you know" autoCapitalize="none" autoCorrect={false}
           autoComplete="off" maxLength={60} value={answer} onChangeText={setAnswer} />
         {!justSignedUp && <PasswordInput placeholder="Current password" value={password} onChangeText={setPassword} />}
-        <Text style={ui.muted}>Anyone can see the question. If a friend knows the answer, they can get into your account.</Text>
+        <Text style={ui.muted}>Anyone can see the question. Pick an answer no friend knows.</Text>
       </View>
       {error && <Text style={ui.error}>{error}</Text>}
       <SubmitButton label="Save" disabled={!ready} onPress={save} />
