@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
+import { HeaderBackButton } from 'expo-router/react-navigation';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../../lib/Text';
 import { continueSetup, resetAsked } from '../../lib/account';
 import { GroupIcon } from '../../lib/GroupIcon';
 import { useActiveGroup } from '../../lib/activeGroup';
+import { useBack } from '../../lib/back';
 import { useSession } from '../../lib/session';
 import { useUnreadCount } from '../../lib/notifications';
 import { colors, ui } from '../../lib/ui';
@@ -20,14 +22,18 @@ const icon = (name: IconName) => ({ focused, size }: { focused: boolean; size: n
 
 function GroupSwitcher() {
   const { group } = useActiveGroup();
+  const back = useBack();
   return (
-    <Link href="/groups" asChild>
-      <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, maxWidth: 220 }}>
-        {group?.icon_url && <View style={{ marginRight: 6 }}><GroupIcon group={group} size={26} /></View>}
-        <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '700', flexShrink: 1 }}>{group?.name ?? 'Klore'}</Text>
-        <Icon name="chevron-down" size={16} color={colors.accent} />
-      </Pressable>
-    </Link>
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {back && <HeaderBackButton tintColor={colors.text} displayMode="minimal" onPress={back} />}
+      <Link href="/groups" asChild>
+        <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: back ? 6 : 16, maxWidth: 200 }}>
+          {group?.icon_url && <View style={{ marginRight: 6 }}><GroupIcon group={group} size={26} /></View>}
+          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '700', flexShrink: 1 }}>{group?.name ?? 'Klore'}</Text>
+          <Icon name="chevron-down" size={16} color={colors.accent} />
+        </Pressable>
+      </Link>
+    </View>
   );
 }
 
