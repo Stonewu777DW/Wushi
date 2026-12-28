@@ -227,7 +227,7 @@ function Done({ lore, progress, onChange, onUndo, onReveal }: { lore: Lore; prog
 
 // Who has finished, without how they voted.
 function Waiting({ title, body, progress, children }: { title: string; body: string; progress: Progress[]; children?: React.ReactNode }) {
-  const { members, nameOf } = useMembers();
+  const { people: everyone, nameOf } = useMembers();
   const people = [...progress].sort((a, b) => Number(b.done) - Number(a.done));
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -238,7 +238,7 @@ function Waiting({ title, body, progress, children }: { title: string; body: str
           {people.map((p) => (
             <View key={p.user_id} style={[ui.row, { alignItems: 'center' }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1, opacity: p.done ? 1 : 0.55 }}>
-                <Avatar url={members.find((m) => m.id === p.user_id)?.avatar_url ?? null} name={nameOf(p.user_id)} size={36} />
+                <Avatar url={everyone.find((m) => m.id === p.user_id)?.avatar_url ?? null} name={nameOf(p.user_id)} size={36} />
                 <Text numberOfLines={1} style={{ fontWeight: '600', flexShrink: 1 }}>{nameOf(p.user_id)}</Text>
               </View>
               {p.done

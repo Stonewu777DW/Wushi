@@ -13,7 +13,7 @@ import {
 import { AvatarStack } from '../../lib/Avatar';
 import { Tap } from '../../lib/Card';
 import type { SeasonAward } from '../../lib/klore';
-import { useMembers, type Member } from '../../lib/members';
+import { useMembers, type Member, type Person } from '../../lib/members';
 import { useSession } from '../../lib/session';
 import { SubmitButton } from '../../lib/SubmitButton';
 import { Text } from '../../lib/Text';
@@ -70,13 +70,13 @@ function ProofLink({ nominee }: { nominee: Nominee }) {
   return <Link href={`/lore/${nominee.lore.id}`} style={[ui.link, { fontSize: 14 }]}>{nominee.lore.title}</Link>;
 }
 
-type PhaseProps = { season: Season; members: Member[]; me: string; act: (step: () => Promise<unknown>) => Promise<void>; reload: () => Promise<void> };
+type PhaseProps = { season: Season; members: Member[]; people: Person[]; me: string; act: (step: () => Promise<unknown>) => Promise<void>; reload: () => Promise<void> };
 
-function Nominating({ season, members, me, act, reload }: PhaseProps) {
+function Nominating({ season, members, people, me, act, reload }: PhaseProps) {
   const [openFor, setOpenFor] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [newAward, setNewAward] = useState('');
-  const faces = new Map(members.map((m) => [m.id, m]));
+  const faces = new Map(people.map((m) => [m.id, m]));
   const empty = season.awards.filter((a) => !season.nominees.some((n) => n.award_id === a.id));
 
   // An award with nominees asks first: removing it drops them too.
@@ -157,8 +157,8 @@ function Nominating({ season, members, me, act, reload }: PhaseProps) {
   );
 }
 
-function Voting({ season, members, me, act }: PhaseProps) {
-  const faces = new Map(members.map((m) => [m.id, m]));
+function Voting({ season, members, people, me, act }: PhaseProps) {
+  const faces = new Map(people.map((m) => [m.id, m]));
   const awards = season.awards.filter((a) => season.nominees.some((n) => n.award_id === a.id));
   const voted = members.filter((m) => season.voters.includes(m.id));
   const waiting = members.filter((m) => !season.voters.includes(m.id)).map((m) => m.name);
@@ -244,7 +244,7 @@ function Winners({ season, onReplay }: { season: Season; onReplay: () => void })
 
 function SeasonScreen({ groupId, year }: { groupId: string; year: number }) {
   const me = useSession().session!.user.id;
-  const { members } = useMembers();
+  const { members, people } = useMembers();
   const [season, setSeason] = useState<Season | null>(null);
   const [loading, setLoading] = useState(true);
   const [revealing, setRevealing] = useState(false);
@@ -280,12 +280,12 @@ function SeasonScreen({ groupId, year }: { groupId: string; year: number }) {
     return (
       <>
         <Stack.Screen options={{ headerShown: false }} />
-        <AwardReveal season={season} members={members} onDone={() => { void markRevealSeen(me, season); setRevealing(false); }} />
+        <AwardReveal season={season} people={people} onDone={() => { void markRevealSeen(me, season); setRevealing(false); }} />
       </>
     );
   }
 
-  const phase = { season: season!, members, me, act, reload };
+  const phase = { season: season!, members, people, me, act, reload };
   return (
     <>
       <Stack.Screen options={{ headerShown: true, title: `${year} awards` }} />

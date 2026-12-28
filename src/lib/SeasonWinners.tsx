@@ -25,7 +25,7 @@ async function load(groupId: string, userId: string): Promise<Year[]> {
 export function SeasonWinners() {
   const groupId = useActiveGroup().group?.id;
   const me = useSession().session!.user.id;
-  const { members } = useMembers();
+  const { people } = useMembers();
   const [years, setYears] = useState<Year[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,7 +57,7 @@ export function SeasonWinners() {
           </Tap>
           {seen && wins.map((w) => (
             <Tap key={w.id} href={`/awards/${year}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <NomineePicture photo={pictureOf(w.winner)} member={members.find((m) => m.id === w.winner.member_id)} name={w.winner.name} style={{ width: 72, height: 54, borderRadius: 8 }} />
+              <NomineePicture photo={pictureOf(w.winner)} member={people.find((m) => m.id === w.winner.member_id)} name={w.winner.name} style={{ width: 72, height: 54, borderRadius: 8 }} />
               <View style={{ flex: 1 }}>
                 <Text style={{ fontWeight: '700' }}>{w.winner.name}</Text>
                 <Text style={ui.muted}>{w.name}</Text>

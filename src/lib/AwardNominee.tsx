@@ -5,12 +5,12 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Avatar } from './Avatar';
 import { pictureOf, type Nominee, type ProofMemory } from './awards';
 import { useMediaUrl } from './media';
-import type { Member } from './members';
+import type { Person } from './members';
 import { Text } from './Text';
 import { colors, ui } from './ui';
 
 // Fills its box. The box sets the size.
-export function NomineePicture({ photo, member, name, style }: { photo?: ProofMemory; member?: Member; name: string; style: StyleProp<ViewStyle> }) {
+export function NomineePicture({ photo, member, name, style }: { photo?: ProofMemory; member?: Person; name: string; style: StyleProp<ViewStyle> }) {
   const url = useMediaUrl(photo && (photo.thumb_path ?? photo.path));
   return (
     <View style={[{ backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, style]}>
@@ -25,7 +25,7 @@ export function NomineePicture({ photo, member, name, style }: { photo?: ProofMe
   );
 }
 
-export function NomineeTile({ nominee, member, picked = false, corner, children }: { nominee: Nominee; member?: Member; picked?: boolean; corner?: ReactNode; children?: ReactNode }) {
+export function NomineeTile({ nominee, member, picked = false, corner, children }: { nominee: Nominee; member?: Person; picked?: boolean; corner?: ReactNode; children?: ReactNode }) {
   return (
     <View style={{ gap: 6 }}>
       <View style={{ borderRadius: 14, borderWidth: 2, padding: 2, borderColor: picked ? colors.accent : 'transparent' }}>

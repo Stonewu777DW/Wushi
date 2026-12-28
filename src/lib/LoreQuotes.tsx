@@ -11,7 +11,7 @@ export function LoreQuotes({ loreId }: { loreId: string }) {
   return (
     <Section title="Quotes">
       <View style={{ gap: 14 }}>
-        {data.quotes.map((q) => <QuoteItem key={q.id} quote={q} members={data.members} />)}
+        {data.quotes.map((q) => <QuoteItem key={q.id} quote={q} people={data.people} />)}
         <Link href={`/quotes/new?lore=${loreId}&back=1`} style={[ui.link, { paddingVertical: 8 }]}>Add a quote</Link>
       </View>
     </Section>

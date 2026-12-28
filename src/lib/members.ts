@@ -5,9 +5,12 @@ import { supabase } from './supabase';
 
 export type Member = { id: string; name: string; username: string; avatar_url: string | null; bio: string | null };
 
+// What lore needs to show someone. Every Member is one.
+export type Person = Pick<Member, 'id' | 'name' | 'avatar_url'>;
+
 type Row = { nickname: string | null; profiles: { id: string; username: string; display_name: string | null; avatar_url: string | null; bio: string | null } };
 
-// The active group's members, by the name the group uses: nickname, else display name, else username.
+// Who is in the group now, for pickers, lists and counts. Named as the group does: nickname, else display name, else username.
 export async function fetchMembers(groupId: string): Promise<Member[]> {
   const { data, error } = await supabase
     .from('group_members')
@@ -19,15 +22,27 @@ export async function fetchMembers(groupId: string): Promise<Member[]> {
   return data.map(({ nickname, profiles: p }) => ({ id: p.id, username: p.username, avatar_url: p.avatar_url, bio: p.bio, name: nickname ?? p.display_name ?? p.username }));
 }
 
-// nameOf covers people who left the group: their lore stays, under "Someone".
+// Everyone who is or was in the group, for the names and pictures on old lore. Never offer these in a picker.
+export async function fetchPeople(groupId: string): Promise<Person[]> {
+  const { data, error } = await supabase.rpc('group_people', { g: groupId });
+  if (error) throw error;
+  return data as Person[];
+}
+
+export const fetchNames = async (groupId: string) => new Map((await fetchPeople(groupId)).map((p) => [p.id, p.name]));
+
+// members: in the group now. people, nameOf: also those who left, because their lore stays.
 export function useMembers() {
   const groupId = useActiveGroup().group?.id;
   const [members, setMembers] = useState<Member[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
   useFocusEffect(
     useCallback(() => {
-      if (groupId) fetchMembers(groupId).then(setMembers, () => setMembers([]));
+      if (!groupId) return;
+      fetchMembers(groupId).then(setMembers, () => setMembers([]));
+      fetchPeople(groupId).then(setPeople, () => setPeople([]));
     }, [groupId]),
   );
-  const nameOf = (id: string | null) => members.find((m) => m.id === id)?.name ?? 'Someone';
-  return { members, nameOf };
+  const nameOf = (id: string | null) => people.find((m) => m.id === id)?.name ?? 'Someone';
+  return { members, people, nameOf };
 }

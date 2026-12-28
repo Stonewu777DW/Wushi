@@ -14,6 +14,7 @@ import { SPORTS } from '../../lib/sports';
 import { Pager } from '../../lib/Pager';
 import type { Award, Group, Standing } from '../../lib/types';
 import { colors, ui } from '../../lib/ui';
+import { fetchPeople, type Person } from '../../lib/members';
 import { FantasyCard, FriendBetCard, GameLinks, Hero, LeaderboardCard, NeedsYou, type HomeMatchup, type People } from '../../lib/WushiSections';
 
 // How many of each show here before "See all".
@@ -26,7 +27,8 @@ type WushiData = {
   bettable: Bettable;
   matchups: HomeMatchup[];
   fantasyLinked: boolean; // someone in the group has linked a team
-  standings: Standing[]; // every member, ranked this month; also the name lookup
+  standings: Standing[]; // every member, ranked this month
+  everyone: Person[]; // past members too, for names on old bets and games
   awards: Award[];
 };
 
@@ -51,13 +53,14 @@ async function fetchFantasy(memberIds: string[]): Promise<Pick<WushiData, 'match
 }
 
 async function fetchWushi(groupId: string, me: string): Promise<WushiData> {
-  const [activities, bettable, standings, awards] = await Promise.all([
+  const [activities, bettable, standings, awards, everyone] = await Promise.all([
     fetchActivities(groupId, me),
     fetchBettable(groupId, me),
     fetchStandings(groupId, 'month'),
     fetchAwards(groupId),
+    fetchPeople(groupId),
   ]);
-  return { activities, bettable, standings, awards, ...(await fetchFantasy(standings.map((s) => s.user_id))) };
+  return { activities, bettable, standings, awards, everyone, ...(await fetchFantasy(standings.map((s) => s.user_id))) };
 }
 
 export default function WushiScreen() {
@@ -128,9 +131,9 @@ function Sections({ data, balance, base, me, now, slip, onDone }: {
   slip: ReturnType<typeof useBetSlip>;
   onDone: () => void;
 }) {
-  const { activities, bettable, standings, awards } = data;
-  const people: People = new Map(standings.map((s) => [s.user_id, { name: s.name, url: s.avatar_url }]));
-  const names: Names = new Map(standings.map((s) => [s.user_id, s.user_id === me ? 'You' : s.name]));
+  const { activities, bettable, standings, awards, everyone } = data;
+  const people: People = new Map(everyone.map((p) => [p.id, { name: p.name, url: p.avatar_url }]));
+  const names: Names = new Map(everyone.map((p) => [p.id, p.id === me ? 'You' : p.name]));
 
   // Friend bets first here too. What needs you is not repeated below, except a live game.
   const needs = activities.filter((a) => a.requiresAction).sort((a, b) => Number(b.type === 'friendly') - Number(a.type === 'friendly'));
@@ -165,7 +168,7 @@ function Sections({ data, balance, base, me, now, slip, onDone }: {
       </Section>
 
       <Section title="Leaderboard" href="/leaderboard">
-        <LeaderboardCard standings={standings} lastWinners={lastMonth.filter((a) => a.period_start === lastMonth[0].period_start)} me={me} />
+        <LeaderboardCard standings={standings} people={people} lastWinners={lastMonth.filter((a) => a.period_start === lastMonth[0].period_start)} me={me} />
       </Section>
 
       <Section title="Games">

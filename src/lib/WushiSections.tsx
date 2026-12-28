@@ -176,10 +176,10 @@ export function FriendBetCard({ a, people, me, now }: { a: Activity; people: Peo
 }
 
 // The month so far, you if you missed the podium, and who won last time.
-export function LeaderboardCard({ standings, lastWinners, me }: { standings: Standing[]; lastWinners: Award[]; me: string }) {
+export function LeaderboardCard({ standings, people, lastWinners, me }: { standings: Standing[]; people: People; lastWinners: Award[]; me: string }) {
   const started = standings.some((s) => s.balance !== 0);
   const mine = standings.findIndex((s) => s.user_id === me);
-  const winners = lastWinners.map((w) => standings.find((s) => s.user_id === w.user_id)?.name ?? 'Someone').join(' and ');
+  const winners = lastWinners.map((w) => people.get(w.user_id)?.name ?? 'Someone').join(' and ');
   return (
     <Card href="/leaderboard" style={{ paddingTop: 18, gap: 0 }}>
       {started ? <Podium top={standings.slice(0, 3)} signed compact /> : <Text style={[ui.muted, { paddingBottom: 8 }]}>No bets settled this month. The top spot is open.</Text>}

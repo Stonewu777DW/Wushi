@@ -5,18 +5,18 @@ import { Avatar } from './Avatar';
 import { Tap } from './Card';
 import type { Entry } from './hall';
 import { useMediaUrl } from './media';
-import type { Member } from './members';
+import type { Person } from './members';
 import { Text } from './Text';
 import { colors, ui } from './ui';
 
 // An entry's own photo, else the member's profile picture.
-export function useEntryPicture(entry: Entry, members: Member[]) {
+export function useEntryPicture(entry: Entry, people: Person[]) {
   const photo = useMediaUrl(entry.photo?.thumb_path ?? entry.photo?.path);
-  return photo ?? (entry.photo ? null : members.find((m) => m.id === entry.member_id)?.avatar_url ?? null);
+  return photo ?? (entry.photo ? null : people.find((m) => m.id === entry.member_id)?.avatar_url ?? null);
 }
 
-export function EntryRow({ entry, members, rank, right, onPress }: { entry: Entry; members: Member[]; rank?: number; right?: ReactNode; onPress?: () => void }) {
-  const url = useEntryPicture(entry, members);
+export function EntryRow({ entry, people, rank, right, onPress }: { entry: Entry; people: Person[]; rank?: number; right?: ReactNode; onPress?: () => void }) {
+  const url = useEntryPicture(entry, people);
   return (
     <View style={styles.row}>
       <Tap href={onPress ? undefined : `/hall/entry/${entry.id}`} onPress={onPress} label={entry.name} style={styles.rowMain}>
@@ -33,8 +33,8 @@ export function EntryRow({ entry, members, rank, right, onPress }: { entry: Entr
 }
 
 // The big picture for first place and for an entry's own page. With no picture, the name's first letter fills it.
-export function Portrait({ entry, members, height, children }: { entry: Entry; members: Member[]; height: number; children: ReactNode }) {
-  const url = useEntryPicture(entry, members);
+export function Portrait({ entry, people, height, children }: { entry: Entry; people: Person[]; height: number; children: ReactNode }) {
+  const url = useEntryPicture(entry, people);
   return (
     <View style={[styles.portrait, { height }]}>
       {url ? (

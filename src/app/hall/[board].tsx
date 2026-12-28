@@ -5,7 +5,7 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Section, Tap } from '../../lib/Card';
 import { fetchBoard, fetchMyPicks, TOP, useLoad, type Board } from '../../lib/hall';
 import { EntryRow, Loading } from '../../lib/HallParts';
-import { useMembers, type Member } from '../../lib/members';
+import { useMembers, type Member, type Person } from '../../lib/members';
 import { useSession } from '../../lib/session';
 import { SubmitButton } from '../../lib/SubmitButton';
 import { supabase } from '../../lib/supabase';
@@ -15,7 +15,7 @@ import { colors, placeholder, ui } from '../../lib/ui';
 export default function BoardScreen() {
   const { board: id } = useLocalSearchParams<{ board: string }>();
   const me = useSession().session!.user.id;
-  const { members } = useMembers();
+  const { members, people } = useMembers();
   const { data, error, reload } = useLoad(
     useCallback(async () => {
       const [board, picks] = await Promise.all([fetchBoard(id), fetchMyPicks(id, me)]);
@@ -35,9 +35,9 @@ export default function BoardScreen() {
         <>
           <Section title="Group top 5">
             {board.top.length === 0 && <Text style={ui.muted}>No picks yet. Yours can be the first.</Text>}
-            <View>{board.top.map((e, i) => <EntryRow key={e.id} entry={e} members={members} rank={i + 1} />)}</View>
+            <View>{board.top.map((e, i) => <EntryRow key={e.id} entry={e} people={people} rank={i + 1} />)}</View>
           </Section>
-          <MyTop board={board} saved={picks} members={members} reload={reload} />
+          <MyTop board={board} saved={picks} people={people} reload={reload} />
         </>
       )}
       <AddEntry board={board} members={members} reload={reload} />
@@ -46,7 +46,7 @@ export default function BoardScreen() {
   );
 }
 
-function MyTop({ board, saved, members, reload }: { board: Board; saved: string[]; members: Member[]; reload: () => Promise<void> }) {
+function MyTop({ board, saved, people, reload }: { board: Board; saved: string[]; people: Person[]; reload: () => Promise<void> }) {
   const [draft, setDraft] = useState<string[] | null>(null); // null: same as saved
   const [error, setError] = useState<string | null>(null);
   const entryOf = new Map(board.entries.map((e) => [e.id, e]));
@@ -79,7 +79,7 @@ function MyTop({ board, saved, members, reload }: { board: Board; saved: string[
             <EntryRow
               key={id}
               entry={e}
-              members={members}
+              people={people}
               rank={i + 1}
               right={
                 <View style={{ flexDirection: 'row' }}>

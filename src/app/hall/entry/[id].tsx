@@ -36,7 +36,7 @@ const photosOf = (l: TaggedLore) => l.memories.filter((m) => m.kind === 'photo')
 
 export default function EntryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { members } = useMembers();
+  const { members, people } = useMembers();
   const [editing, setEditing] = useState(false);
   const { data, error, reload } = useLoad(useCallback(() => fetchEntry(id), [id]));
 
@@ -48,7 +48,7 @@ export default function EntryScreen() {
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 48, gap: 28 }} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: board.name }} />
-      <Portrait entry={entry} members={members} height={320}>
+      <Portrait entry={entry} people={people} height={320}>
         <Text style={[ui.title, { fontSize: 34 }]}>{entry.name}</Text>
         {entry.why && <Text>{entry.why}</Text>}
         {place > 0 && <Text style={ui.link}>Number {place} in {board.name}</Text>}

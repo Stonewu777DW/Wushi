@@ -4,7 +4,8 @@ import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Text } from '../../../../lib/Text';
 import { useSession } from '../../../../lib/session';
 import { supabase } from '../../../../lib/supabase';
-import { chipPayout, kindLabel, memberNames, ordinal, payouts } from '../../../../lib/events';
+import { chipPayout, kindLabel, ordinal, payouts } from '../../../../lib/events';
+import { fetchNames } from '../../../../lib/members';
 import type { EventPlayer, GolfStanding, GroupEvent } from '../../../../lib/types';
 import { colors, placeholder, ui } from '../../../../lib/ui';
 import { SubmitButton } from '../../../../lib/SubmitButton';
@@ -45,7 +46,7 @@ export default function EventScreen() {
         setPlayers(data ?? []);
         setChips(new Map((data ?? []).map((p) => [p.user_id, p.chips === null ? '' : String(p.chips)])));
       });
-    memberNames(groupId).then(setNames);
+    fetchNames(groupId).then(setNames);
   }, [groupId, eid, me]);
   useFocusEffect(load);
 

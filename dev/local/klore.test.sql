@@ -252,6 +252,17 @@ select pg_temp.ok((select joined and started_by = 'outsider' and memory_count = 
 
 -- Removing: owner only, and the link they know stops working. Bets they ran are called off, stakes go back.
 insert into t select 'fb', id from create_friendly_bet(pg_temp.id('n'), 'Kim is late', 'Yes', 'No', null, now() + interval '1 day', 'small', true);
+reset role; update profiles set avatar_url = 'kim.jpg' where username = 'demo_kim'; set local role authenticated;
+-- Lee hosts games Kim joins: one of each kind still open to changes, one of each kind already on.
+select pg_temp.act('demo_lee');
+insert into t select 'e_next', id from create_event(pg_temp.id('n'), 'Golf next week', 'golf', 100, '{1}');
+insert into t select 'e_live', id from create_event(pg_temp.id('n'), 'Golf today', 'golf', 50, '{1}');
+insert into t select 'k_open', id from create_bracket(pg_temp.id('n'), 'Open picks', '{A,B,C,D}', 30, now() + interval '1 day');
+insert into t select 'k_locked', id from create_bracket(pg_temp.id('n'), 'Locked picks', '{A,B,C,D}', 20, now() + interval '1 day');
+select pg_temp.act('demo_kim');
+select join_event(pg_temp.id('e_next')), join_event(pg_temp.id('e_live')), join_bracket(pg_temp.id('k_open')), join_bracket(pg_temp.id('k_locked')) \g /dev/null
+select pg_temp.act('demo_lee'); select start_event(pg_temp.id('e_live')) \g /dev/null
+reset role; update brackets set picks_deadline = now() - interval '1 minute' where id = pg_temp.id('k_locked'); set local role authenticated;
 select pg_temp.act('demo_lee');
 select place_friendly_wager(pg_temp.id('fb'), 'a', 20) \g /dev/null
 select pg_temp.fails(format('select remove_member(%L, %L)', pg_temp.id('n'), pg_temp.id('kim')), 'Only the owner');
@@ -263,7 +274,19 @@ select remove_member(pg_temp.id('n'), pg_temp.id('kim')) \g /dev/null
 select pg_temp.ok(not exists (select 1 from group_members where group_id = pg_temp.id('n') and user_id = pg_temp.id('kim')), 'removed');
 select pg_temp.ok((select invite_code <> :'before' from groups where id = pg_temp.id('n')), 'removing changes the link');
 select pg_temp.ok((select balance = 1000 from group_balances where group_id = pg_temp.id('n') and user_id = pg_temp.id('lee')), 'stake refunded');
+-- Kim is out of the games that had not begun, with the buy-in back, and stays in the ones that had.
+select pg_temp.ok((select array_agg(event_id) = array[pg_temp.id('e_live')] from event_players where user_id = pg_temp.id('kim') and event_id in (pg_temp.id('e_next'), pg_temp.id('e_live'))), 'left the event that had not started');
+select pg_temp.ok((select array_agg(bracket_id) = array[pg_temp.id('k_locked')] from bracket_players where user_id = pg_temp.id('kim') and bracket_id in (pg_temp.id('k_open'), pg_temp.id('k_locked'))), 'left the bracket with open picks');
+select pg_temp.ok((select sum(amount) = 930 from ledger_entries where group_id = pg_temp.id('n') and user_id = pg_temp.id('kim')), 'only open buy-ins come back');
+select pg_temp.act('demo_lee');
+select complete_event(pg_temp.id('e_live'), array[pg_temp.id('kim')]) \g /dev/null
+select pg_temp.ok((select payout = 50 from event_players where event_id = pg_temp.id('e_live') and user_id = pg_temp.id('kim')), 'a started event still pays them');
+
+-- The group still knows Kim's name and picture, but not the profile. Someone who was never in it is not listed.
+select pg_temp.ok((select name = 'Kim' and avatar_url = 'kim.jpg' from group_people(pg_temp.id('n')) where id = pg_temp.id('kim')), 'past member keeps their name');
+select pg_temp.ok((select count(*) = 3 from group_people(pg_temp.id('n'))), 'everyone once, nobody else');
 select pg_temp.act('demo_kim');
+select pg_temp.ok((select count(*) = 0 from group_people(pg_temp.id('n'))), 'a removed member gets no names');
 select pg_temp.ok(not exists (select 1 from groups where id = pg_temp.id('n')) and not exists (select 1 from profiles where username = 'outsider'), 'a removed member sees nothing');
 select pg_temp.fails(format('select join_group(%L)', :'before'), 'expired');
 
@@ -283,6 +306,9 @@ reset role;
 select pg_temp.ok((select owner_id is null from groups where id = pg_temp.id('n')), 'the last one out may be the owner');
 set local role anon;
 select pg_temp.fails(format('select leave_group(%L)', pg_temp.id('n')), 'permission denied');
+select pg_temp.fails(format('select * from group_people(%L)', pg_temp.id('n')), 'permission denied');
+-- Signed out, sign in can tell a wrong username from a wrong password.
+select pg_temp.ok(username_exists(' Demo_Kim ') and not username_exists('nobody_here'), 'username check ignores case and spaces');
 reset role;
 rollback;
 \echo klore rules ok

@@ -5,7 +5,7 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../../../../lib/Text';
 import { useSession } from '../../../../lib/session';
 import { supabase } from '../../../../lib/supabase';
-import { memberNames } from '../../../../lib/events';
+import { fetchNames } from '../../../../lib/members';
 import { countdown, useNow, when } from '../../../../lib/ActivityCards';
 import { AvatarStack } from '../../../../lib/Avatar';
 import { Card, KindIcon, Section } from '../../../../lib/Card';
@@ -33,7 +33,7 @@ async function fetchBracket(bid: string, groupId: string): Promise<Data> {
     supabase.from('bracket_picks').select('user_id, match, winner').eq('bracket_id', bid).returns<Data['picks']>(),
     supabase.from('bracket_results').select('match, winner').eq('bracket_id', bid).returns<BracketWin[]>(),
     supabase.from('bracket_scores').select('user_id, score').eq('bracket_id', bid).returns<{ user_id: string; score: number }[]>(),
-    memberNames(groupId),
+    fetchNames(groupId),
   ]);
   const error = b.error ?? players.error ?? picks.error ?? results.error ?? scores.error;
   if (error) throw new Error(error.message);

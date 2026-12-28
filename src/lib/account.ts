@@ -18,7 +18,11 @@ export const passwordOk = (p: string) => PASSWORD_RULES.every((r) => r.ok(p));
 export async function signIn(username: string, password: string) {
   const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(username), password });
   if (!error) return null;
-  return error.code === 'invalid_credentials' ? 'Wrong username or password.' : error.message;
+  if (error.code !== 'invalid_credentials') return error.message;
+  // Supabase never says which one was wrong.
+  const { data: exists, error: failed } = await supabase.rpc('username_exists', { name: username });
+  if (failed) return 'Invalid username or password';
+  return exists ? 'Invalid password' : 'Invalid username';
 }
 
 export async function signUp(username: string, password: string) {

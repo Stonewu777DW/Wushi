@@ -8,6 +8,7 @@ import { Avatar } from '../lib/Avatar';
 import { useActiveGroup } from '../lib/activeGroup';
 import { useCoinName } from '../lib/coinName';
 import { awardLabel, fetchAwards, fetchStandings, monthLeft, placeOf, type Period } from '../lib/leaderboard';
+import { fetchNames } from '../lib/members';
 import type { Award, FantasyTeam, Standing } from '../lib/types';
 import { record } from '../lib/YahooFantasy';
 import { colors, ui } from '../lib/ui';
@@ -22,13 +23,13 @@ const PERIODS: { key: Period; label: string }[] = [
   { key: 'all', label: 'Balance' },
 ];
 
-type Board = { period: Period; standings: Standing[]; awards: Award[]; teams: Map<string, FantasyTeam> };
+type Board = { period: Period; standings: Standing[]; awards: Award[]; teams: Map<string, FantasyTeam>; names: Map<string, string> };
 
 async function fetchBoard(groupId: string, period: Period): Promise<Board> {
-  const [standings, awards] = await Promise.all([fetchStandings(groupId, period), fetchAwards(groupId)]);
+  const [standings, awards, names] = await Promise.all([fetchStandings(groupId, period), fetchAwards(groupId), fetchNames(groupId)]);
   const { data, error } = await supabase.from('fantasy_teams').select('*').in('user_id', standings.map((s) => s.user_id)).returns<FantasyTeam[]>();
   if (error) throw error;
-  return { period, standings, awards, teams: new Map(data.map((t) => [t.user_id, t])) };
+  return { period, standings, awards, names, teams: new Map(data.map((t) => [t.user_id, t])) };
 }
 
 export default function LeaderboardScreen() {
@@ -108,7 +109,7 @@ export default function LeaderboardScreen() {
                 <View key={`${a.kind}-${a.period_start}-${a.user_id}`} style={styles.row}>
                   <Icon name={a.kind === 'year' ? 'trophy' : 'crown'} size={20} color={colors.accent} />
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '700' }}>{shown.standings.find((s) => s.user_id === a.user_id)?.name ?? 'Someone'}</Text>
+                    <Text style={{ fontWeight: '700' }}>{shown.names.get(a.user_id)}</Text>
                     <Text style={[ui.muted, { fontSize: 13 }]}>{awardLabel(a)}</Text>
                   </View>
                   <WuCoin amount={a.net} size={16} signed />

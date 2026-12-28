@@ -5,13 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pictureOf, winsOf, type Season, type Win } from './awards';
 import { NomineePicture } from './AwardNominee';
 import { Tap } from './Card';
-import type { Member } from './members';
+import type { Person } from './members';
 import { Text } from './Text';
 import { colors, ui } from './ui';
 
 const big = { fontSize: 44, lineHeight: 47, fontWeight: '800', letterSpacing: -1.4 } as const;
 
-function Winner({ win, member }: { win: Win; member?: Member }) {
+function Winner({ win, member }: { win: Win; member?: Person }) {
   const enter = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
@@ -36,7 +36,7 @@ function Winner({ win, member }: { win: Win; member?: Member }) {
   );
 }
 
-export function AwardReveal({ season, members, onDone }: { season: Season; members: Member[]; onDone: () => void }) {
+export function AwardReveal({ season, people, onDone }: { season: Season; people: Person[]; onDone: () => void }) {
   const { top } = useSafeAreaInsets();
   const wins = winsOf(season);
   const [at, setAt] = useState(0);
@@ -55,7 +55,7 @@ export function AwardReveal({ season, members, onDone }: { season: Season; membe
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Pressable accessibilityRole="button" onPress={next} style={{ flex: 1, paddingBottom: 40, gap: 28 }}>
         {open ? (
-          <Winner key={win.id} win={win} member={members.find((m) => m.id === win.winner.member_id)} />
+          <Winner key={win.id} win={win} member={people.find((m) => m.id === win.winner.member_id)} />
         ) : (
           <View style={{ flex: 1, justifyContent: 'flex-end', paddingHorizontal: 20, gap: 20 }}>
             <Text style={big}>{win.name}</Text>

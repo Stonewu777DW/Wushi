@@ -28,7 +28,7 @@ const PREVIEW = 9; // memories shown before "See all"
 export default function LoreScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { group, groups, setActive } = useActiveGroup();
-  const { members, nameOf } = useMembers();
+  const { members, people: everyone, nameOf } = useMembers();
   const me = useSession().session!.user.id;
   const [lore, setLore] = useState<LorePage | null | undefined>(undefined);
   const [votes, setVotes] = useState<{ user_id: string; done: boolean }[]>([]);
@@ -69,7 +69,7 @@ export default function LoreScreen() {
 
   const big = lore.size === 'big';
   const wasThere = lore.people.some((p) => p.user_id === me);
-  const people = lore.people.map((p) => ({ name: nameOf(p.user_id), url: members.find((m) => m.id === p.user_id)?.avatar_url ?? null }));
+  const people = lore.people.map((p) => ({ name: nameOf(p.user_id), url: everyone.find((m) => m.id === p.user_id)?.avatar_url ?? null }));
   const cover = lore.memories.find((m) => m.id === lore.cover_id) ?? (big ? lore.memories.find((m) => m.kind === 'photo') : undefined);
   const core = lore.memories.filter((m) => m.core).sort((a, b) => Number(b.id === lore.cover_id) - Number(a.id === lore.cover_id));
   const ordered = [...core, ...lore.memories.filter((m) => !m.core)]; // the viewer's order matches the page

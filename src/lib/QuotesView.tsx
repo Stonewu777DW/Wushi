@@ -7,14 +7,14 @@ import { Text } from './Text';
 import { useActiveGroup } from './activeGroup';
 import { Avatar } from './Avatar';
 import { Tap } from './Card';
-import type { Member } from './members';
+import type { Person } from './members';
 import { dayLabel, fetchQuotes, quoteType, speakerOf, type QuoteRow } from './quotes';
 import { useSession } from './session';
 import { colors, ui } from './ui';
 
 const MAX_PEOPLE = 6; // filter pills; anyone else is one tap on their name away
 
-type Loaded = { key: string; quotes: QuoteRow[]; members: Member[] };
+type Loaded = { key: string; quotes: QuoteRow[]; people: Person[] };
 
 // Reloads on every visit, so a quote just added, edited or deleted is right.
 export function useQuotes(loreId?: string) {
@@ -48,14 +48,14 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-export function QuoteItem({ quote: q, members, onSpeaker, inChannel = false }: {
+export function QuoteItem({ quote: q, people, onSpeaker, inChannel = false }: {
   quote: QuoteRow;
-  members: Member[];
+  people: Person[];
   onSpeaker?: (key: string) => void;
   inChannel?: boolean; // under a year heading, away from its event
 }) {
   const mine = useSession().session?.user.id === q.created_by;
-  const speaker = speakerOf(q, members);
+  const speaker = speakerOf(q, people);
   const name = <Text style={{ fontWeight: '700', fontSize: 15 }}>{speaker.name}</Text>;
   return (
     <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -103,7 +103,7 @@ function Channel() {
   if (error) return <LoadError onRetry={retry} />;
   if (!data) return <ActivityIndicator color={colors.accent} style={{ padding: 32 }} />;
 
-  const { quotes, members } = data;
+  const { quotes, people } = data;
   const add = (
     <Tap href="/quotes/new?back=1" style={ui.button}><Text style={ui.buttonText}>Add a quote</Text></Tap>
   );
@@ -120,16 +120,16 @@ function Channel() {
   }
 
   // Everyone quoted, most quoted first.
-  const people = new Map<string, { key: string; name: string; url: string | null; count: number }>();
+  const quoted = new Map<string, { key: string; name: string; url: string | null; count: number }>();
   for (const q of quotes) {
-    const s = speakerOf(q, members);
-    people.set(s.key, { ...s, count: (people.get(s.key)?.count ?? 0) + 1 });
+    const s = speakerOf(q, people);
+    quoted.set(s.key, { ...s, count: (quoted.get(s.key)?.count ?? 0) + 1 });
   }
-  const ranked = [...people.values()].sort((a, b) => b.count - a.count);
-  const active = who !== null && people.has(who) ? who : null; // their last quote may just have been deleted
+  const ranked = [...quoted.values()].sort((a, b) => b.count - a.count);
+  const active = who !== null && quoted.has(who) ? who : null; // their last quote may just have been deleted
   const pills = ranked.filter((p, i) => i < MAX_PEOPLE || p.key === active);
 
-  const shown = active === null ? quotes : quotes.filter((q) => speakerOf(q, members).key === active);
+  const shown = active === null ? quotes : quotes.filter((q) => speakerOf(q, people).key === active);
   const years = [...new Set(shown.map((q) => q.said_on.slice(0, 4)))];
 
   return (
@@ -154,7 +154,7 @@ function Channel() {
         <View key={year} style={{ gap: 22 }}>
           <Text style={ui.title}>{year}</Text>
           {shown.filter((q) => q.said_on.startsWith(year)).map((q) => (
-            <QuoteItem key={q.id} quote={q} members={members} inChannel
+            <QuoteItem key={q.id} quote={q} people={people} inChannel
               onSpeaker={(key) => setWho(key === active ? null : key)} />
           ))}
         </View>

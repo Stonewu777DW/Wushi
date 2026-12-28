@@ -1,4 +1,3 @@
-import { fetchMembers } from './members';
 import { supabase } from './supabase';
 import type { EventKind } from './types';
 
@@ -29,9 +28,6 @@ export function ordinal(n: number) {
   const v = n % 100;
   return n + (s[(v - 20) % 10] ?? s[v] ?? s[0]);
 }
-
-// What the group calls everyone in it, by user id.
-export const memberNames = async (groupId: string) => new Map((await fetchMembers(groupId)).map((m) => [m.id, m.name]));
 
 // Lifecycle and RSVP (migration 0011). Joining is "going" and takes the buy-in; leaving refunds it, but only before the host starts.
 async function rpc(fn: string, args: Record<string, unknown>) {

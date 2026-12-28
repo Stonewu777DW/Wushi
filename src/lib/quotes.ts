@@ -1,29 +1,29 @@
 // Helpers shared by the Quotes channel, the quote form and the event page's quote block.
-import { fetchMembers, type Member } from './members';
+import { fetchPeople, type Person } from './members';
 import { formatDate, today, type Quote } from './klore';
 import { supabase } from './supabase';
 
 export type QuoteRow = Quote & { lore: { title: string } | null };
 
 // Quotes with the people who said them, newest first. Pass loreId for one event's quotes only.
-export async function fetchQuotes(groupId: string, loreId?: string): Promise<{ quotes: QuoteRow[]; members: Member[] }> {
+export async function fetchQuotes(groupId: string, loreId?: string): Promise<{ quotes: QuoteRow[]; people: Person[] }> {
   let query = supabase.from('quotes').select('*, lore(title)').eq('group_id', groupId);
   if (loreId) query = query.eq('lore_id', loreId);
-  const [{ data, error }, members] = await Promise.all([
+  const [{ data, error }, people] = await Promise.all([
     query.order('said_on', { ascending: false }).order('created_at', { ascending: false }).returns<QuoteRow[]>(),
-    fetchMembers(groupId),
+    fetchPeople(groupId),
   ]);
   if (error) throw error;
-  return { quotes: data, members };
+  return { quotes: data, people };
 }
 
 // Who said it, for display and for filtering. "karaoke guy" and "Karaoke Guy" are the same person.
-export function speakerOf(q: Quote, members: Member[]) {
-  const member = members.find((m) => m.id === q.said_by);
+export function speakerOf(q: Quote, people: Person[]) {
+  const person = people.find((m) => m.id === q.said_by);
   return {
     key: q.said_by ?? q.said_by_name?.trim().toLowerCase() ?? '',
-    name: member?.name ?? q.said_by_name ?? 'Someone',
-    url: member?.avatar_url ?? null,
+    name: person?.name ?? q.said_by_name ?? 'Someone',
+    url: person?.avatar_url ?? null,
   };
 }
 

@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Text } from '../../../../lib/Text';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { cancelBet, getBet, listMembers, listWagers, placeWager, proposeResult, confirmResult, timeLeft } from '../../../../lib/friendlyBets';
+import { cancelBet, getBet, listWagers, placeWager, proposeResult, confirmResult, timeLeft } from '../../../../lib/friendlyBets';
+import { fetchNames } from '../../../../lib/members';
 import type { BetSide as Side, FriendlyBet, FriendlyWager as Wager } from '../../../../lib/types';
 import { useSession } from '../../../../lib/session';
 import { supabase } from '../../../../lib/supabase';
@@ -29,12 +30,12 @@ export default function FriendlyBetScreen() {
       const b = await getBet(betId);
       const [w, m, bal] = await Promise.all([
         listWagers(betId),
-        listMembers(b.group_id),
+        fetchNames(b.group_id),
         supabase.from('group_balances').select('balance').eq('group_id', b.group_id).eq('user_id', me).maybeSingle(),
       ]);
       setBet(b);
       setWagers(w);
-      setNames(new Map(m.map((x) => [x.user_id, x.name])));
+      setNames(m);
       setBalance((bal.data?.balance as number | undefined) ?? 0);
     } catch {
       // RLS hides the bet from its subject until it resolves, so "not found" is expected for them.

@@ -8,7 +8,7 @@ import { fetchBoards, useLoad, type Board } from '../../lib/hall';
 import { EntryRow, Loading, Portrait } from '../../lib/HallParts';
 import type { AwardSeason, HofBoard } from '../../lib/klore';
 import { awardLabel, fetchAwards } from '../../lib/leaderboard';
-import { useMembers, type Member } from '../../lib/members';
+import { useMembers, type Person } from '../../lib/members';
 import { SeasonWinners } from '../../lib/SeasonWinners';
 import { useSession } from '../../lib/session';
 import { SubmitButton } from '../../lib/SubmitButton';
@@ -34,7 +34,7 @@ async function fetchHall(groupId: string, me: string, year: number) {
 
 export default function HallScreen() {
   const { group, loading } = useActiveGroup();
-  const { members, nameOf } = useMembers();
+  const { people, nameOf } = useMembers();
   const me = useSession().session!.user.id;
   const groupId = group?.id;
   const year = new Date().getFullYear();
@@ -49,9 +49,9 @@ export default function HallScreen() {
         <Text style={ui.link}>{year} awards</Text>
         <Text style={ui.muted}>{data.phase ? PHASE[data.phase] : 'Not started'}</Text>
       </Tap>
-      {data.boards.map((b) => <BoardSection key={b.id} board={b} members={members} picked={data.picked.has(b.id)} />)}
+      {data.boards.map((b) => <BoardSection key={b.id} board={b} people={people} picked={data.picked.has(b.id)} />)}
       <View style={[styles.pad, { gap: 36 }]}>
-        <Champions awards={data.champions} members={members} nameOf={nameOf} />
+        <Champions awards={data.champions} people={people} nameOf={nameOf} />
         <SeasonWinners />
       </View>
       <NewBoard groupId={groupId!} />
@@ -59,7 +59,7 @@ export default function HallScreen() {
   );
 }
 
-function BoardSection({ board, members, picked }: { board: Board; members: Member[]; picked: boolean }) {
+function BoardSection({ board, people, picked }: { board: Board; people: Person[]; picked: boolean }) {
   const [first, ...rest] = board.top;
   return (
     <View style={{ gap: 10 }}>
@@ -69,7 +69,7 @@ function BoardSection({ board, members, picked }: { board: Board; members: Membe
       {first ? (
         <View>
           <Tap href={`/hall/entry/${first.id}`} label={`1st, ${first.name}`}>
-            <Portrait entry={first} members={members} height={230}>
+            <Portrait entry={first} people={people} height={230}>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
                 <Text style={[ui.number, { fontSize: 40, color: colors.accent }]}>1</Text>
                 <Text numberOfLines={2} style={[ui.title, { fontSize: 30, flexShrink: 1 }]}>{first.name}</Text>
@@ -78,7 +78,7 @@ function BoardSection({ board, members, picked }: { board: Board; members: Membe
             </Portrait>
           </Tap>
           <View style={styles.pad}>
-            {rest.map((e, i) => <EntryRow key={e.id} entry={e} members={members} rank={i + 2} />)}
+            {rest.map((e, i) => <EntryRow key={e.id} entry={e} people={people} rank={i + 2} />)}
             {!picked && <Tap href={`/hall/${board.id}`} style={{ paddingVertical: 14 }}><Text style={ui.link}>Pick your top 5</Text></Tap>}
           </View>
         </View>
@@ -93,7 +93,7 @@ function BoardSection({ board, members, picked }: { board: Board; members: Membe
 }
 
 // Every yearly champion, and the last few monthly ones.
-function Champions({ awards, members, nameOf }: { awards: Award[]; members: Member[]; nameOf: (id: string) => string }) {
+function Champions({ awards, people, nameOf }: { awards: Award[]; people: Person[]; nameOf: (id: string) => string }) {
   const { coinName } = useGroupTheme();
   const shown = [...awards.filter((a) => a.kind === 'year'), ...awards.filter((a) => a.kind === 'month').slice(0, RECENT_MONTHS)];
   return (
@@ -102,7 +102,7 @@ function Champions({ awards, members, nameOf }: { awards: Award[]; members: Memb
       <View>
         {shown.map((a) => (
           <View key={`${a.kind}-${a.period_start}-${a.user_id}`} style={[ui.row, { alignItems: 'center', gap: 12 }]}>
-            <Avatar url={members.find((m) => m.id === a.user_id)?.avatar_url ?? null} name={nameOf(a.user_id)} size={44} ring={a.kind === 'year' ? colors.accent : undefined} />
+            <Avatar url={people.find((m) => m.id === a.user_id)?.avatar_url ?? null} name={nameOf(a.user_id)} size={44} ring={a.kind === 'year' ? colors.accent : undefined} />
             <View style={{ flex: 1 }}>
               <Text numberOfLines={1} style={{ fontWeight: '700' }}>{nameOf(a.user_id)}</Text>
               <Text style={ui.muted}>{awardLabel(a)}</Text>
