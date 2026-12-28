@@ -7,6 +7,7 @@ export type Profile = {
   display_name: string | null;
   bio: string | null;
   avatar_url: string | null;
+  birthday: string | null; // a date in 2000: the year is not known
 };
 
 export type Group = {

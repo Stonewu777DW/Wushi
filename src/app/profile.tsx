@@ -1,130 +1,207 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Avatar } from '../lib/Avatar';
 import { Card, Tap } from '../lib/Card';
+import { Pager } from '../lib/Pager';
 import { SubmitButton } from '../lib/SubmitButton';
 import { Text } from '../lib/Text';
+import { BAD_CONTACT, parseContact, saveContact } from '../lib/account';
 import { useActiveGroup } from '../lib/activeGroup';
+import { BAD_BIRTHDAY, parseBirthday, showBirthday } from '../lib/birthday';
 import { useSession } from '../lib/session';
 import { pickSquarePhoto } from '../lib/squarePhoto';
 import { supabase } from '../lib/supabase';
-import type { Profile } from '../lib/types';
+import type { Group, Profile } from '../lib/types';
 import { colors, placeholder, ui } from '../lib/ui';
-import { BAD_CONTACT, parseContact, saveContact } from '../lib/account';
 import { YahooFantasy } from '../lib/YahooFantasy';
 
+type Status = { text: string; failed?: boolean } | null;
+type GroupProfile = { nickname: string | null; avatar_url: string | null; bio: string | null };
+
+// The main profile, then one for each group. What a group's leaves empty comes from the main one.
+// ?group=<id> opens on that group's.
 export default function ProfileScreen() {
   const userId = useSession().session!.user.id;
-  const { group } = useActiveGroup();
-  const groupId = group?.id;
+  const { groups, loading } = useActiveGroup();
+  const { group } = useLocalSearchParams<{ group?: string }>();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [nickname, setNickname] = useState<string | null>(null); // null until loaded, or without a group
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.from('profiles').select('*').eq('id', userId).single<Profile>().then(({ data, error }) => (error ? setError(error.message) : setProfile(data)));
+  }, [userId]);
+
+  if (!profile || loading) {
+    return <View style={ui.screen}>{error ? <Text style={ui.error}>{error}</Text> : <ActivityIndicator color={colors.accent} />}</View>;
+  }
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Pager
+        fill
+        initial={group}
+        pages={[
+          { key: 'main', label: 'General', render: () => <Page><MainProfile profile={profile} onChange={setProfile} /></Page> },
+          ...groups.map((g) => ({ key: g.id, label: g.name, render: () => <Page><InGroup group={g} main={profile} /></Page> })),
+        ]}
+      />
+    </View>
+  );
+}
+
+const Page = ({ children }: { children: ReactNode }) => (
+  <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+);
+
+function MainProfile({ profile, onChange }: { profile: Profile; onChange: (p: Profile) => void }) {
+  const [birthday, setBirthday] = useState(showBirthday(profile.birthday));
   const [contact, setContact] = useState<string | null>(null); // null until loaded
-  const [status, setStatus] = useState<{ text: string; failed?: boolean } | null>(null);
+  const [status, setStatus] = useState<Status>(null);
   const fail = (e: { message: string }) => setStatus({ text: e.message, failed: true });
 
   useEffect(() => {
-    supabase.from('profiles').select('*').eq('id', userId).single<Profile>().then(({ data, error }) => (error ? fail(error) : setProfile(data)));
-    supabase.from('recovery_contacts').select('contact').eq('user_id', userId).maybeSingle<{ contact: string }>()
+    supabase.from('recovery_contacts').select('contact').eq('user_id', profile.id).maybeSingle<{ contact: string }>()
       .then(({ data, error }) => (error ? fail(error) : setContact(data?.contact ?? '')));
-  }, [userId]);
-
-  useEffect(() => {
-    if (!groupId) return;
-    supabase.from('group_members').select('nickname').eq('group_id', groupId).eq('user_id', userId).single<{ nickname: string | null }>()
-      .then(({ data, error }) => (error ? fail(error) : setNickname(data.nickname ?? '')));
-  }, [groupId, userId]);
-
-  if (!profile) {
-    return <View style={ui.screen}>{status ? <Text style={ui.error}>{status.text}</Text> : <ActivityIndicator color={colors.accent} />}</View>;
-  }
+  }, [profile.id]);
 
   const edit = (change: Partial<Profile>) => {
-    setProfile({ ...profile, ...change });
+    onChange({ ...profile, ...change });
     setStatus(null);
   };
 
-  // The photo saves right away; the words wait for Save.
-  async function pickAvatar() {
-    setStatus(null);
-    try {
-      const avatar_url = await pickSquarePhoto(userId);
-      if (!avatar_url) return;
-      const { error } = await supabase.from('profiles').update({ avatar_url }).eq('id', userId);
-      if (error) throw error;
-      setProfile((p) => p && { ...p, avatar_url });
-    } catch (e) {
-      fail(e as Error);
-    }
-  }
-
-  async function save(p: Profile) {
+  async function save() {
+    const day = birthday.trim() ? parseBirthday(birthday) : null;
+    if (birthday.trim() && !day) return fail({ message: BAD_BIRTHDAY });
     const backup = contact?.trim() ? parseContact(contact) : null;
     if (contact?.trim() && !backup) return fail({ message: BAD_CONTACT });
-    const [saved, named, contactError] = await Promise.all([
-      supabase.from('profiles').update({ display_name: p.display_name?.trim() || null, bio: p.bio?.trim() || null }).eq('id', userId),
-      groupId && nickname !== null
-        ? supabase.from('group_members').update({ nickname: nickname.trim() || null }).eq('group_id', groupId).eq('user_id', userId)
-        : null,
-      contact !== null ? saveContact(userId, backup) : null,
+    const [saved, contactError] = await Promise.all([
+      supabase.from('profiles').update({ display_name: profile.display_name?.trim() || null, birthday: day, bio: profile.bio?.trim() || null }).eq('id', profile.id),
+      contact !== null ? saveContact(profile.id, backup) : null,
     ]);
-    const error = saved.error ?? named?.error ?? contactError;
+    const error = saved.error ?? contactError;
     if (error) return fail(error);
     setStatus({ text: 'Saved' });
   }
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 20 }} keyboardShouldPersistTaps="handled">
-      <View style={{ alignItems: 'center', gap: 10, paddingVertical: 8 }}>
-        <Tap onPress={pickAvatar} label="Change photo">
-          <Avatar url={profile.avatar_url} name={profile.display_name || profile.username} size={104} ring={colors.accent} />
-          <View style={styles.camera}><Icon name="camera" size={16} color={colors.onAccent} /></View>
-        </Tap>
-        <Text style={ui.muted}>@{profile.username}</Text>
-      </View>
-
-      <View style={styles.field}>
-        <Text style={styles.label}>Name</Text>
-        <TextInput style={ui.input} accessibilityLabel="Name" placeholderTextColor={placeholder} placeholder={profile.username} maxLength={40}
-          value={profile.display_name ?? ''} onChangeText={(display_name) => edit({ display_name })} />
-      </View>
-      {group && nickname !== null && (
-        <View style={styles.field}>
-          <Text style={styles.label}>Nickname in {group.name}</Text>
-          <TextInput style={ui.input} accessibilityLabel="Nickname" placeholderTextColor={placeholder} placeholder="What this group calls you" maxLength={24}
-            value={nickname} onChangeText={(text) => { setNickname(text); setStatus(null); }} />
-        </View>
-      )}
-      <View style={styles.field}>
-        <Text style={styles.label}>Bio</Text>
-        <TextInput style={[ui.input, { minHeight: 80 }]} accessibilityLabel="Bio" placeholderTextColor={placeholder} placeholder="One line about you" multiline maxLength={160}
-          value={profile.bio ?? ''} onChangeText={(bio) => edit({ bio })} />
-      </View>
+    <>
+      <Photo
+        url={profile.avatar_url}
+        name={profile.display_name || profile.username}
+        username={profile.username}
+        onError={fail}
+        save={async (avatar_url) => {
+          const { error } = await supabase.from('profiles').update({ avatar_url }).eq('id', profile.id);
+          if (error) throw error;
+          edit({ avatar_url });
+        }}
+      />
+      <Field label="Name" placeholder={profile.username} maxLength={40} value={profile.display_name ?? ''} onChangeText={(display_name) => edit({ display_name })} />
+      <Field label="Birthday" placeholder="month/day" maxLength={5} value={birthday} onChangeText={(text) => { setBirthday(text); setStatus(null); }} />
+      <Field label="Bio" placeholder="One line about you" multiline maxLength={160} value={profile.bio ?? ''} onChangeText={(bio) => edit({ bio })} />
       {contact !== null && (
-        <View style={styles.field}>
-          <Text style={styles.label}>Email or phone</Text>
-          <TextInput style={ui.input} accessibilityLabel="Email or phone, only you see it" placeholderTextColor={placeholder} placeholder="Only you see this" autoCapitalize="none"
-            autoCorrect={false} autoComplete="email" maxLength={254} value={contact} onChangeText={(text) => { setContact(text); setStatus(null); }} />
-        </View>
+        <Field label="Email or phone" accessibilityLabel="Email or phone, only you see it" placeholder="Only you see this" autoCapitalize="none" autoCorrect={false}
+          autoComplete="email" maxLength={254} value={contact} onChangeText={(text) => { setContact(text); setStatus(null); }} />
       )}
-      <SubmitButton label="Save" onPress={() => save(profile)} />
-      {status && <Text style={[status.failed ? ui.error : ui.muted, { textAlign: 'center' }]}>{status.text}</Text>}
+      <SubmitButton label="Save" onPress={save} />
+      <Outcome status={status} />
 
-      <View style={styles.rest}><YahooFantasy userId={userId} /></View>
+      <View style={styles.rest}><YahooFantasy userId={profile.id} /></View>
       <Card href="/recovery" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Icon name="key-variant" size={22} color={colors.accent} />
         <Text style={{ flex: 1, fontWeight: '700' }}>Change secret question</Text>
         <Icon name="chevron-right" size={18} color={colors.muted} />
       </Card>
       <SubmitButton variant="outline" label="Sign out" onPress={() => supabase.auth.signOut()} />
-    </ScrollView>
+    </>
   );
 }
 
+function InGroup({ group, main }: { group: Group; main: Profile }) {
+  const [mine, setMine] = useState<GroupProfile | null>(null);
+  const [status, setStatus] = useState<Status>(null);
+  const fail = (e: { message: string }) => setStatus({ text: e.message, failed: true });
+
+  useEffect(() => {
+    supabase.from('group_members').select('nickname, avatar_url, bio').eq('group_id', group.id).eq('user_id', main.id).single<GroupProfile>()
+      .then(({ data, error }) => (error ? fail(error) : setMine(data)));
+  }, [group.id, main.id]);
+
+  if (!mine) return status ? <Outcome status={status} /> : <ActivityIndicator color={colors.accent} />;
+
+  const update = (change: Partial<GroupProfile>) => supabase.from('group_members').update(change).eq('group_id', group.id).eq('user_id', main.id);
+  const edit = (change: Partial<GroupProfile>) => {
+    setMine({ ...mine, ...change });
+    setStatus(null);
+  };
+  async function savePhoto(avatar_url: string | null) {
+    const { error } = await update({ avatar_url });
+    if (error) throw error;
+    edit({ avatar_url });
+  }
+  async function save() {
+    const { error } = await update({ nickname: mine!.nickname?.trim() || null, bio: mine!.bio?.trim() || null });
+    if (error) return fail(error);
+    setStatus({ text: 'Saved' });
+  }
+
+  return (
+    <>
+      <Photo
+        url={mine.avatar_url ?? main.avatar_url}
+        name={mine.nickname || main.display_name || main.username}
+        username={main.username}
+        onError={fail}
+        save={savePhoto}
+      />
+      {mine.avatar_url && (
+        <Tap onPress={() => void savePhoto(null).catch(fail)} style={{ alignItems: 'center' }}><Text style={ui.link}>Use general photo</Text></Tap>
+      )}
+      <Field label="Name" placeholder={main.display_name || main.username} maxLength={24} value={mine.nickname ?? ''} onChangeText={(nickname) => edit({ nickname })} />
+      <Field label="Bio" placeholder={main.bio || 'One line about you'} multiline maxLength={160} value={mine.bio ?? ''} onChangeText={(bio) => edit({ bio })} />
+      <SubmitButton label="Save" onPress={save} />
+      <Outcome status={status} />
+    </>
+  );
+}
+
+// The photo saves right away; the words wait for Save.
+function Photo({ url, name, username, save, onError }: { url: string | null; name: string; username: string; save: (url: string) => Promise<void>; onError: (e: Error) => void }) {
+  const userId = useSession().session!.user.id;
+  async function pick() {
+    try {
+      const picked = await pickSquarePhoto(userId);
+      if (picked) await save(picked);
+    } catch (e) {
+      onError(e as Error);
+    }
+  }
+  return (
+    <View style={{ alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+      <Tap onPress={pick} label="Change photo">
+        <Avatar url={url} name={name} size={104} ring={colors.accent} />
+        <View style={styles.camera}><Icon name="camera" size={16} color={colors.onAccent} /></View>
+      </Tap>
+      <Text style={ui.muted}>@{username}</Text>
+    </View>
+  );
+}
+
+function Field({ label, multiline, ...input }: TextInputProps & { label: string }) {
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={{ fontWeight: '700' }}>{label}</Text>
+      <TextInput accessibilityLabel={label} placeholderTextColor={placeholder} multiline={multiline} {...input} style={[ui.input, multiline && { minHeight: 80 }]} />
+    </View>
+  );
+}
+
+const Outcome = ({ status }: { status: Status }) =>
+  status && <Text style={[status.failed ? ui.error : ui.muted, { textAlign: 'center' }]}>{status.text}</Text>;
+
 const styles = StyleSheet.create({
+  page: { padding: 16, paddingBottom: 48, gap: 20 },
   camera: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
-  field: { gap: 8 },
-  label: { fontWeight: '700' },
   rest: { borderTopWidth: 1, borderColor: colors.border, paddingTop: 20 },
 });
