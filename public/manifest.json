@@ -1,7 +1,7 @@
 {
-  "name": "Wushi",
-  "short_name": "Wushi",
-  "description": "Friendly bets for WuCoins.",
+  "name": "Klore",
+  "short_name": "Klore",
+  "description": "Where your group keeps its lore.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

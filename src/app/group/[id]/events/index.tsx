@@ -4,7 +4,8 @@ import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Text } from '../../../../lib/Text';
 import { useSession } from '../../../../lib/session';
 import { supabase } from '../../../../lib/supabase';
-import { kindLabel, memberNames } from '../../../../lib/events';
+import { kindLabel } from '../../../../lib/events';
+import { fetchNames } from '../../../../lib/members';
 import type { GroupEvent } from '../../../../lib/types';
 import { colors, ui } from '../../../../lib/ui';
 import { WuCoin } from '../../../../lib/WuCoin';
@@ -32,7 +33,7 @@ export default function EventsScreen() {
         // Open events first, newest first within each.
         setRows((data ?? []).sort((a, b) => Number(b.status === 'open') - Number(a.status === 'open')));
       });
-    memberNames(groupId).then(setNames);
+    fetchNames(groupId).then(setNames);
   }, [groupId]);
   useFocusEffect(load);
 
@@ -51,7 +52,7 @@ export default function EventsScreen() {
         data={rows ?? []}
         keyExtractor={(e) => e.id}
         contentContainerStyle={{ gap: 10 }}
-        ListEmptyComponent={rows ? <Text style={ui.muted}>No events yet. Playing golf or poker? Host one.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
+        ListEmptyComponent={rows ? <Text style={ui.muted}>No events yet.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
         renderItem={({ item }) => {
           const players = item.event_players[0]?.count ?? 0;
           return (

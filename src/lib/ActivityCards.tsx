@@ -6,6 +6,7 @@ import { Link, type Href } from 'expo-router';
 import { Text } from './Text';
 import { SubmitButton } from './SubmitButton';
 import { WuCoin } from './WuCoin';
+import { useCoinName } from './coinName';
 import { AvatarStack } from './Avatar';
 import { Card, KindIcon, Tap } from './Card';
 import { rsvpDecline, rsvpGoing, rsvpLeave, startEvent, endEvent } from './events';
@@ -54,7 +55,8 @@ function people(ids: string[], names: Names, max = 3) {
 const small = { padding: 10, flex: 1 };
 
 // The Promise each button runs: call the RPC, show its error, reload on success.
-function useRun(onDone: () => void) {
+export function useRun(onDone: () => void) {
+  const { fixError } = useCoinName();
   const [error, setError] = useState<string | null>(null);
   const run = (fn: () => Promise<void>) => async () => {
     setError(null);
@@ -62,7 +64,7 @@ function useRun(onDone: () => void) {
       await fn();
       onDone();
     } catch (e) {
-      setError((e as Error).message);
+      setError(fixError((e as Error).message));
     }
   };
   return { error, run };
@@ -79,12 +81,13 @@ function Title({ a, size = 16 }: { a: Activity; size?: number }) {
 // RSVP for an event that hasn't started: Going takes the buy-in, Leave refunds it.
 function Rsvp({ a, onDone }: { a: Activity; onDone: () => void }) {
   const { error, run } = useRun(onDone);
+  const coin = useCoinName();
   if (a.status !== 'upcoming') return null;
   return (
     <>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {a.rsvp !== 'going' && (
-          <SubmitButton style={small} label={`Going · ${a.buyIn} coins`} onPress={run(() => rsvpGoing(a.id))} />
+          <SubmitButton style={small} label={`Going, ${coin.count(a.buyIn ?? 0)}`} onPress={run(() => rsvpGoing(a.id))} />
         )}
         {a.rsvp === 'invited' && <SubmitButton style={small} variant="outline" label="Decline" onPress={run(() => rsvpDecline(a.id))} />}
         {a.rsvp === 'going' && a.userRole !== 'host' && (

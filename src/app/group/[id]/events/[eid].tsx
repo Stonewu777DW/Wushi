@@ -4,16 +4,19 @@ import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Text } from '../../../../lib/Text';
 import { useSession } from '../../../../lib/session';
 import { supabase } from '../../../../lib/supabase';
-import { chipPayout, kindLabel, memberNames, ordinal, payouts } from '../../../../lib/events';
+import { chipPayout, kindLabel, ordinal, payouts } from '../../../../lib/events';
+import { fetchNames } from '../../../../lib/members';
 import type { EventPlayer, GolfStanding, GroupEvent } from '../../../../lib/types';
 import { colors, placeholder, ui } from '../../../../lib/ui';
 import { SubmitButton } from '../../../../lib/SubmitButton';
+import { useCoinName } from '../../../../lib/coinName';
 import { WuCoin } from '../../../../lib/WuCoin';
 
 // One line in the results list, whatever the event kind.
 type Line = { userId: string; place: number | null; detail?: string; amount: number | null };
 
 export default function EventScreen() {
+  const coin = useCoinName();
   const { id: groupId, eid } = useLocalSearchParams<{ id: string; eid: string }>();
   const me = useSession().session!.user.id;
   const [e, setE] = useState<GroupEvent | null>(null);
@@ -43,13 +46,13 @@ export default function EventScreen() {
         setPlayers(data ?? []);
         setChips(new Map((data ?? []).map((p) => [p.user_id, p.chips === null ? '' : String(p.chips)])));
       });
-    memberNames(groupId).then(setNames);
+    fetchNames(groupId).then(setNames);
   }, [groupId, eid, me]);
   useFocusEffect(load);
 
   async function run(fn: string, args: object) {
     const { error } = await supabase.rpc(fn, args);
-    setError(error?.message ?? null);
+    setError(error ? coin.fixError(error.message) : null);
     setRanked([]);
     setConfirmCancel(false);
     load();
@@ -125,7 +128,7 @@ export default function EventScreen() {
         </Text>
       </View>
 
-      {open && e.kind === 'poker' && <Text style={ui.muted}>Enter chip counts. Pot splits by chips.</Text>}
+      {open && e.kind === 'poker' && <Text style={ui.muted}>Enter chip counts.</Text>}
       {open && e.kind !== 'poker' && n > 0 && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {shareAmounts.map((amount, i) => (

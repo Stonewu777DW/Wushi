@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Wushi",
+    "name": "Klore",
     "slug": "wushi",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -24,7 +24,8 @@
     },
     "plugins": [
       "expo-router",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-video"
     ],
     "scheme": "wushi"
   }

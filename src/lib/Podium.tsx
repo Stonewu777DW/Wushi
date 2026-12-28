@@ -6,9 +6,9 @@ import type { Standing } from './types';
 import { colors, ui } from './ui';
 
 const PLACES = [
-  { medal: colors.accent, height: 70, avatar: 64 },
-  { medal: colors.silver, height: 48, avatar: 52 },
-  { medal: colors.bronze, height: 34, avatar: 52 },
+  { medal: colors.accent, wash: colors.accentDim, height: 70, avatar: 64 },
+  { medal: colors.silver, wash: `${colors.silver}33`, height: 48, avatar: 52 },
+  { medal: colors.bronze, wash: `${colors.bronze}33`, height: 34, avatar: 52 },
 ];
 
 // Top three on steps, winner in the middle. signed shows scores as +/- (period standings).
@@ -33,7 +33,7 @@ export function Podium({ top, signed, compact = false }: { top: Standing[]; sign
                 borderTopRightRadius: 10,
                 borderTopWidth: 2,
                 borderColor: p.medal,
-                backgroundImage: `linear-gradient(180deg, ${p.medal}33 0%, ${p.medal}00 100%)`,
+                backgroundImage: `linear-gradient(180deg, ${p.wash} 0%, rgba(0, 0, 0, 0) 100%)`,
                 alignItems: 'center',
                 paddingTop: 4,
               }}

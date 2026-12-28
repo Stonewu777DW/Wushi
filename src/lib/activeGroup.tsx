@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
+import { applyAccent, DEFAULT_THEME, type GroupTheme } from './theme';
 import type { Group } from './types';
 
-// The active group is the app's context: Home, My Bets and Leaderboard all show this group.
+// The active group is the app's context: every tab shows this group, in its look.
 // Its id is stored so the app reopens on the last group used.
 const STORAGE_KEY = 'wushi.activeGroupId';
 
@@ -59,6 +60,11 @@ export function ActiveGroupProvider({ userId, children }: { userId: string; chil
   }, []);
 
   const group = groups.find((g) => g.id === activeId) ?? null;
+  const accent = group?.theme?.accent ?? DEFAULT_THEME.accent;
+  useLayoutEffect(() => {
+    applyAccent(accent);
+    return () => applyAccent(DEFAULT_THEME.accent); // signed out: back to the plain look
+  }, [accent]);
 
   return (
     <ActiveGroupContext.Provider value={{ groups, group, balance, loading, error, setActive, reload }}>
@@ -71,4 +77,9 @@ export function useActiveGroup() {
   const ctx = useContext(ActiveGroupContext);
   if (!ctx) throw new Error('useActiveGroup must be used inside ActiveGroupProvider');
   return ctx;
+}
+
+// The active group's look with defaults filled in. Works signed out too (the default look).
+export function useGroupTheme(): GroupTheme {
+  return { ...DEFAULT_THEME, ...useContext(ActiveGroupContext)?.group?.theme };
 }

@@ -1,0 +1,45 @@
+# Weekly copy of everything people made: the database (accounts included) and every photo and video.
+# Supabase's free plan keeps no backups. Each copy is encrypted with BACKUP_PASSPHRASE and stored as a release of this
+# repo, newest 8 kept. How to restore one: README, "Backups".
+name: Backup
+on:
+  schedule:
+    - cron: '0 11 * * 1' # Mondays, 3am Pacific
+  workflow_dispatch:
+concurrency: backup
+permissions:
+  contents: write
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REF: dyqqwhckqarqnxeyjyss
+    steps:
+      - name: Check it is safe to store a backup here
+        run: |
+          [ "$(gh api "repos/$GH_REPO" --jq .private)" = true ] || { echo "::error::This repo is public. Make it private first: anyone could download the backups."; exit 1; }
+          [ ${#BACKUP_PASSPHRASE} -ge 20 ] || { echo "::error::Add the repo secret BACKUP_PASSPHRASE, at least 20 characters."; exit 1; }
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      # Output of the file copy is hidden: it lists ids of groups and people.
+      - name: Copy the database and files
+        run: |
+          mkdir -p backup/files
+          supabase db dump --remote=$REF --data-only --use-copy -x storage.buckets,storage.objects -f backup/data.sql
+          grep -q '^COPY "public"."profiles"' backup/data.sql
+          for bucket in avatars lore; do
+            supabase storage cp --experimental --remote=$REF -r -j 4 "ss:///$bucket" backup/files > /dev/null 2> error.txt || { tail -c 300 error.txt; exit 1; }
+          done
+          echo "$(find backup/files -type f | wc -l) files, $(du -sh backup | cut -f1)"
+      - name: Encrypt and store
+        run: |
+          name=backup-$(date -u +%Y-%m-%d-%H%M)
+          tar cz backup | gpg --batch --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "$name.tar.gz.gpg" 3<<< "$BACKUP_PASSPHRASE"
+          gh release create "$name" "$name.tar.gz.gpg" --title "$name" --notes "Encrypted backup. To restore it, see README, Backups."
+          gh release list --limit 100 --json tagName --jq '[.[].tagName | select(startswith("backup-"))] | sort | reverse | .[8:][]' |
+            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done

@@ -1,13 +1,21 @@
-# Wushi
+# Klore
 
-Betting between friends with WuCoins. Expo (React Native) + TypeScript, Supabase for auth and Postgres.
+Where a friend group's lore is kept: a shared timeline of big events and small moments, quotes, a Hall of Fame and yearly awards. Wushi, the group's betting game with its own coin, is one tab inside it. Expo (React Native) + TypeScript, Supabase for auth and Postgres.
 
 ## Setup
 
-1. Create a Supabase project. Under Authentication > Sign In / Providers > Email, turn off "Confirm email". Accounts are username + password; the app maps each username to a placeholder email that never receives mail.
+1. Create a Supabase project. Under Authentication > Sign In / Providers > Email, turn off "Confirm email" and set the minimum password length to 8 (the app also asks for a special character). Accounts are username + password; the app maps each username to a placeholder email that never receives mail.
 2. Run `supabase/migrations/*.sql` in order (SQL editor, or `supabase db push`). `0002` creates the public `avatars` storage bucket.
 3. `cp .env.example .env` (it already points at the shared Supabase project).
 4. `npm install && npx expo start`
+
+## Working on Klore
+
+- `dev/local/` runs the whole app against a throwaway local database with demo data, and takes screenshots. Use it to check every change.
+- **Look:** each group has its own (`groups.theme`, `src/lib/theme.ts`). Use `colors.accent` and friends from `src/lib/ui.ts`, never a hex value; on web they are CSS variables that follow the active group. Coins are `<WuCoin />`, and their name is `useGroupTheme().coinName`.
+- **Lore rows and dates:** `src/lib/klore.ts`. **People:** `useMembers()` in `src/lib/members.ts`. **Photos and videos:** `src/lib/media.ts`, the only file that knows where files are stored.
+- **Rules** (who can add, vote, reveal) live in `supabase/migrations/0015_klore.sql`, checked by `dev/local/klore.test.sql`.
+- **Demo data:** add to your feature's section in `supabase/demo/demo-data.sql`. Pictures for it are in `public/demo/`.
 
 ## Web link
 
@@ -15,19 +23,33 @@ Betting between friends with WuCoins. Expo (React Native) + TypeScript, Supabase
 
 ### Install on a phone
 
-The web build is an installable app (no app store): `public/manifest.json` + `public/index.html` (Apple home-screen tags). Friends open https://wushi.expo.app in Safari (iPhone) or Chrome (Android) and use "Add to Home Screen"; the sign-in screen shows how.
+The web build is an installable app (no app store): `public/manifest.json` + `public/index.html` (Apple home-screen tags). Friends open https://wushi.expo.app in Safari (iPhone) or Chrome (Android) and use "Add to Home Screen"; the start screen shows how.
 
 `.github/workflows/keep-alive.yml` reads the database every 3 days so the free-tier Supabase project never pauses (a paused project shows "Failed to fetch" in the app).
 
 ### Reset a password
 
-There is no email, so there is no self-serve reset. In the Supabase SQL editor, replace both values and run:
+Everyone writes their own secret question and answer after sign up. "Forgot password?" on the sign-in screen asks it; the owner then says yes on a device where they are signed in, or the reset opens after 24 hours. Five wrong answers lock it for a day. The question can be changed from the profile, with the password. The email or phone from sign up is only stored for now (`recovery_contacts`, unverified): nothing uses it yet.
+
+For someone who forgot the answer too: in the Supabase SQL editor, replace both values and run:
 
 ```sql
 update auth.users
 set encrypted_password = extensions.crypt('new-password', extensions.gen_salt('bf'))
 where email = lower('username') || '@users.wushi.app';
 ```
+
+### Backups
+
+`.github/workflows/backup.yml` copies the database (accounts included), photos and videos every Monday, encrypts the copy and keeps the newest 8 as releases of this repo. It refuses to run while the repo is public. Setup: add the repo secret `BACKUP_PASSPHRASE` (20+ characters) and keep the same value in a password manager, because without it no backup can be opened. It also uses `SUPABASE_ACCESS_TOKEN` (below).
+
+To restore into a new, empty Supabase project:
+
+1. Run `supabase/migrations/*.sql` in order. Use the migrations from the time of the backup, and don't run the demo data.
+2. Download the backup from Releases and open it (it asks for the passphrase): `gpg -d backup-<date>.tar.gz.gpg | tar xz`
+3. Load the data: `psql "<session pooler connection string>" -v ON_ERROR_STOP=1 -1 -f backup/data.sql`
+4. Put the files back. The upload guesses each file's type and the buckets refuse a wrong guess, so first run `update storage.buckets set allowed_mime_types = null;` and afterwards the two `update storage.buckets` statements from migration `0017`: `for b in avatars lore; do supabase storage cp --experimental --remote=<project ref> -r "backup/files/$b" ss:///; done`
+5. Redo the parts kept outside the database copy: the Vault secrets and cron jobs below, and the edge functions. Profile and group picture links still name the old project, so replace its address in `profiles.avatar_url` and `groups.icon_url`.
 
 ### Sports lines and auto-settlement
 
@@ -61,6 +83,13 @@ The app is the house for sports bets on NFL, NBA, MLB and NHL. `supabase/functio
    - `mode=scores` (hourly) reads final scores from ESPN's free, unofficial scoreboard feed, only for games with open bets that started over 4 hours ago, then settles bets. It costs no Odds API credits and does nothing when there is nothing to settle. Games ESPN can't match are returned as `unmatched` in the response.
    - If ESPN hasn't settled a game 12 hours after kickoff, the next daily run falls back to The Odds API scores (2 credits per league with stuck games).
    - A bet locks the line it was placed at, so stale lines are the house's risk.
+
+### Notifications
+
+- The bell shows to-dos worked out live (open votes, bets waiting on you) and rows of `notices`, which database triggers write (migration `0015`). `notify_due()` adds the reminders that depend on time (vote, settle a closed bet, last day for bracket picks, month's winner); pg_cron runs it hourly from 16:00 to 23:00 UTC.
+- Every new notice except look changes also goes to phones: `wake_send_push` calls `supabase/functions/send-push`, which sends one message per phone and group.
+- Setup: run `0015`, then the "Deploy send-push" workflow (it also runs when the function reaches `main`). It uses the same repo secrets, extensions and Vault secrets as sync-sports, and makes the VAPID keys itself on the first run. Never replace those keys: every phone would have to turn notifications on again.
+- Until that is done the app hides everything about phone notifications. iPhones need Klore on the home screen (iOS 16.4 or later).
 
 ## How coins work
 

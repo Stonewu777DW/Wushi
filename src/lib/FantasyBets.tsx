@@ -3,9 +3,11 @@ import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SubmitButton } from './SubmitButton';
 import { Text } from './Text';
+import { fetchMembers } from './members';
 import { supabase } from './supabase';
 import type { FantasyBet, FantasyMatchup } from './types';
 import { colors, placeholder, ui } from './ui';
+import { useCoinName } from './coinName';
 import { WuCoin } from './WuCoin';
 
 type Market = FantasyBet['market'];
@@ -32,6 +34,7 @@ const label = (market: Market, teamName: string, point: number) =>
 
 // Yahoo matchups from the group's linked leagues, a bet slip, and your fantasy bets.
 export function FantasyBets({ groupId: id }: { groupId: string }) {
+  const coin = useCoinName();
   const [matchups, setMatchups] = useState<FantasyMatchup[]>([]);
   const [owners, setOwners] = useState<Map<string, string>>(new Map());
   const [myTeams, setMyTeams] = useState<Set<string>>(new Set());
@@ -42,11 +45,7 @@ export function FantasyBets({ groupId: id }: { groupId: string }) {
 
   const load = useCallback(async () => {
     // Matchups come from the Yahoo leagues of this group's members.
-    const { data: members } = await supabase.from('group_members').select('user_id, profiles(username, display_name)').eq('group_id', id);
-    const nameOf = new Map((members ?? []).map((m) => {
-      const p = m.profiles as unknown as { username: string; display_name: string | null };
-      return [m.user_id as string, p.display_name ?? p.username];
-    }));
+    const nameOf = new Map((await fetchMembers(id)).map((m) => [m.id, m.name]));
     const { data: teams } = await supabase.from('fantasy_teams').select('team_key, user_id').in('user_id', [...nameOf.keys()]);
     setOwners(new Map((teams ?? []).map((t) => [t.team_key as string, nameOf.get(t.user_id)!])));
     const { data: user } = await supabase.auth.getUser();
@@ -116,7 +115,7 @@ export function FantasyBets({ groupId: id }: { groupId: string }) {
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={ui.muted}>Yahoo matchups · all bets pay -110</Text>
+        <Text style={ui.muted}>All bets pay -110</Text>
         <Pressable disabled={status === REFRESHING} onPress={refresh}>
           <Text style={ui.link}>Refresh</Text>
         </Pressable>
@@ -161,8 +160,7 @@ export function FantasyBets({ groupId: id }: { groupId: string }) {
             {pick?.matchup.id === m.id && (
               <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderColor: colors.accent }}>
                 <Text style={{ fontWeight: '700' }}>{label(pick.market, pick.team === pick.matchup.team1_key ? pick.matchup.team1_name : pick.matchup.team2_name, pick.point)} (-110)</Text>
-                <Text style={ui.muted}>Line locks when you place the bet.</Text>
-                <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Stake (WuCoins)" keyboardType="number-pad" value={stake} onChangeText={setStake} />
+                <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder={`Stake (${coin.many})`} keyboardType="number-pad" value={stake} onChangeText={setStake} />
                 {Number(stake) > 0 && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Text style={ui.muted}>To win</Text>

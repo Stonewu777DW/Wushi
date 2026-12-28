@@ -1,8 +1,14 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { DarkTheme, type Theme } from 'expo-router';
 import type { ActivityType } from './activity';
+import { ACCENTS, DEFAULT_THEME } from './theme';
 
-// Wushi palette: mostly black with a touch of yellow. Use these instead of hex values in screens.
+// The accent is each group's own color. On web (how Klore ships) it is a CSS variable set by applyAccent, so static
+// styles follow the active group. Native has no CSS variables: there it stays the default accent for now.
+const fallback = ACCENTS[DEFAULT_THEME.accent];
+const accentVar = (name: string, native: string) => (Platform.OS === 'web' ? `var(--${name}, ${native})` : native);
+
+// Klore palette: black and grays, plus the group's accent. Use these instead of hex values in screens.
 export const colors = {
   bg: '#000000',
   surface: '#131313', // cards, inputs, list rows
@@ -11,8 +17,9 @@ export const colors = {
   edge: '#333333', // a card's top edge: catches the light so cards read as lifted
   text: '#f5f5f5',
   muted: '#8a8a8a',
-  accent: '#ffcc00', // the yellow: primary buttons, highlights, active states, gains
-  accentDim: 'rgba(255, 204, 0, 0.14)', // yellow wash behind accent text
+  accent: accentVar('accent', fallback), // primary buttons, highlights, active states, gains
+  accentDim: accentVar('accent-dim', `${fallback}24`), // wash behind accent text
+  accentLine: accentVar('accent-line', `${fallback}80`), // the timeline's line, soft borders
   onAccent: '#000000', // text on top of accent
   danger: '#ff5c5c', // errors, losses, live
   dangerDim: 'rgba(255, 92, 92, 0.14)',
@@ -21,13 +28,13 @@ export const colors = {
 };
 
 // One colour + icon per kind of activity, so a card says what it is before it is read.
-// Kept to a thin edge and an icon tile; yellow stays the app's only loud colour.
-export const kinds: Record<ActivityType | 'bracket', { color: string; label: string }> = {
-  friendly: { color: colors.accent, label: 'Friendly' },
-  event: { color: '#ff9f43', label: 'Event' },
-  sports: { color: '#5ab0ff', label: 'Sports' },
-  fantasy: { color: '#4ade80', label: 'Fantasy' },
-  bracket: { color: '#a78bfa', label: 'Bracket' },
+// Kept to a thin edge and an icon tile (dim); the accent stays the app's only loud colour.
+export const kinds: Record<ActivityType | 'bracket', { color: string; dim: string; label: string }> = {
+  friendly: { color: colors.accent, dim: colors.accentDim, label: 'Friendly' },
+  event: { color: '#ff9f43', dim: '#ff9f4322', label: 'Event' },
+  sports: { color: '#5ab0ff', dim: '#5ab0ff22', label: 'Sports' },
+  fantasy: { color: '#4ade80', dim: '#4ade8022', label: 'Fantasy' },
+  bracket: { color: '#a78bfa', dim: '#a78bfa22', label: 'Bracket' },
 };
 
 // Header, screen background and back button colors for the navigation stack.
@@ -49,7 +56,7 @@ export const ui = StyleSheet.create({
   input: { backgroundColor: colors.surface, color: colors.text, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, fontSize: 16 },
   button: { backgroundColor: colors.accent, borderRadius: 10, padding: 14, alignItems: 'center' },
   buttonText: { color: colors.onAccent, fontWeight: '800', fontSize: 16 },
-  // Secondary action next to a primary yellow button.
+  // Secondary action next to a primary button.
   buttonOutline: { borderWidth: 1, borderColor: colors.accent, borderRadius: 10, padding: 14, alignItems: 'center' },
   buttonOutlineText: { color: colors.accent, fontWeight: '700', fontSize: 16 },
   // A soft top-lit gradient and a lighter top edge give every card a little depth on pure black.

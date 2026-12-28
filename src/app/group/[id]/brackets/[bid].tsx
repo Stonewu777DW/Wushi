@@ -5,7 +5,7 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../../../../lib/Text';
 import { useSession } from '../../../../lib/session';
 import { supabase } from '../../../../lib/supabase';
-import { memberNames } from '../../../../lib/events';
+import { fetchNames } from '../../../../lib/members';
 import { countdown, useNow, when } from '../../../../lib/ActivityCards';
 import { AvatarStack } from '../../../../lib/Avatar';
 import { Card, KindIcon, Section } from '../../../../lib/Card';
@@ -14,6 +14,7 @@ import { cancelBracket, enterResult, joinBracket, matchRound, participants, roun
 import type { Bracket, BracketPlayer, BracketWin } from '../../../../lib/types';
 import { colors, kinds, ui } from '../../../../lib/ui';
 import { SubmitButton } from '../../../../lib/SubmitButton';
+import { useCoinName } from '../../../../lib/coinName';
 import { WuCoin } from '../../../../lib/WuCoin';
 
 type Data = {
@@ -32,7 +33,7 @@ async function fetchBracket(bid: string, groupId: string): Promise<Data> {
     supabase.from('bracket_picks').select('user_id, match, winner').eq('bracket_id', bid).returns<Data['picks']>(),
     supabase.from('bracket_results').select('match, winner').eq('bracket_id', bid).returns<BracketWin[]>(),
     supabase.from('bracket_scores').select('user_id, score').eq('bracket_id', bid).returns<{ user_id: string; score: number }[]>(),
-    memberNames(groupId),
+    fetchNames(groupId),
   ]);
   const error = b.error ?? players.error ?? picks.error ?? results.error ?? scores.error;
   if (error) throw new Error(error.message);
@@ -47,6 +48,7 @@ async function fetchBracket(bid: string, groupId: string): Promise<Data> {
 }
 
 export default function BracketScreen() {
+  const coin = useCoinName();
   const { id: groupId, bid } = useLocalSearchParams<{ id: string; bid: string }>();
   const me = useSession().session!.user.id;
   const now = useNow();
@@ -78,7 +80,7 @@ export default function BracketScreen() {
       setResultPick(null);
       await load();
     } catch (e) {
-      setError((e as Error).message);
+      setError(coin.fixError((e as Error).message));
     }
   };
 
@@ -137,16 +139,12 @@ export default function BracketScreen() {
 
       {error && <Text style={ui.error}>{error}</Text>}
 
-      {open && !locked && !mine && <SubmitButton label={`Join for ${b.buy_in} coins`} onPress={run(() => joinBracket(b.id))} />}
+      {open && !locked && !mine && <SubmitButton label={`Join for ${coin.count(b.buy_in)}`} onPress={run(() => joinBracket(b.id))} />}
 
       {/* Before the deadline: your own bracket to fill in, or a read-only look at the first round. */}
       {!locked && b.status !== 'cancelled' && (
         <Section title={mine ? 'Your picks' : 'The bracket'}>
-          <Text style={ui.muted}>
-            {mine
-              ? `Tap the winner of every match. ${picked} of ${size - 1} picked.${mine.picks_submitted_at ? ' Saved. Change them till picks lock.' : ''}`
-              : 'Join to pick. Picks stay hidden till they lock.'}
-          </Text>
+          {mine && <Text style={ui.muted}>{picked} of {size - 1} picked{mine.picks_submitted_at ? ', saved' : ''}</Text>}
           <BracketView entrants={b.entrants} slots={mine ? draft : []} onPick={mine && open ? (m, seed) => setDraft(setPick(size, draft, m, seed)) : undefined} />
           {mine && open && (
             <SubmitButton
@@ -182,6 +180,8 @@ export default function BracketScreen() {
       {/* After the deadline: results, or anyone's picks marked right or wrong. */}
       {locked && b.status !== 'cancelled' && (
         <Section title={viewing === null ? 'Results' : `${name(viewing)}${viewing === me ? 'r' : '’s'} picks`}>
+          {/* Results plus each player's picks; with no picks in, Results is the only view, so no pills. */}
+          {board.some((p) => p.picks_submitted_at) && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {[null, ...board.filter((p) => p.picks_submitted_at).map((p) => p.user_id)].map((id) => (
               <Pressable key={id ?? 'results'} onPress={() => setViewing(id)} style={[ui.pill, viewing === id && ui.pillActive]}>
@@ -189,6 +189,7 @@ export default function BracketScreen() {
               </Pressable>
             ))}
           </ScrollView>
+          )}
           {viewing === null
             ? <BracketView entrants={b.entrants} slots={results} highlight={open ? nextMatch : undefined} />
             : <BracketView entrants={b.entrants} slots={picksOf(viewing)} results={results} />}
@@ -219,7 +220,6 @@ export default function BracketScreen() {
             )}
           </Pressable>
         ))}
-        {locked && <Text style={ui.muted}>Points double each round. Top score wins, ties split.</Text>}
       </Section>
 
       {open && !locked && isHost && (

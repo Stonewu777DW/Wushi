@@ -1,19 +1,35 @@
 // Mirrors supabase/migrations. Replace with `supabase gen types typescript` once a project exists.
+import type { GroupTheme } from './theme';
+
 export type Profile = {
   id: string;
   username: string;
   display_name: string | null;
-  bio: string | null;
   avatar_url: string | null;
+  birthday: string | null; // a date in 2000: the year is not known
 };
 
 export type Group = {
   id: string;
   name: string;
   invite_code: string;
+  invite_expires_at: string;
+  owner_id: string | null; // null only once everyone has left
   starting_coins: number;
   created_by: string;
   created_at: string;
+  theme: Partial<GroupTheme>; // see theme.ts
+  icon_url: string | null;
+};
+
+// What an invite link shows before joining (preview_invite).
+export type InvitePreview = Pick<Group, 'name' | 'theme' | 'icon_url'> & {
+  member_count: number;
+  faces: { name: string; url: string | null }[]; // the first few members
+  joined: boolean;
+  started_on: string; // a plain date
+  started_by: string;
+  memory_count: number;
 };
 
 export type Standing = { user_id: string; name: string; avatar_url: string | null; balance: number };

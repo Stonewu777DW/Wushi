@@ -4,7 +4,7 @@ import { useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { Text } from '../../../../lib/Text';
 import { useSession } from '../../../../lib/session';
 import { supabase } from '../../../../lib/supabase';
-import { memberNames } from '../../../../lib/events';
+import { fetchNames } from '../../../../lib/members';
 import { fromBracket, type Activity, type BracketRow } from '../../../../lib/activity';
 import { bracketStatus, useNow } from '../../../../lib/ActivityCards';
 import { AvatarStack } from '../../../../lib/Avatar';
@@ -32,7 +32,7 @@ export default function BracketsScreen() {
         const order = { upcoming: 0, live: 1, awaiting_result: 1, completed: 2, cancelled: 3 };
         setRows((data ?? []).map((b) => fromBracket(b, me)).sort((a, b) => order[a.status] - order[b.status]));
       });
-    memberNames(groupId).then((n) => setNames(n.set(me, 'You')));
+    fetchNames(groupId).then((n) => setNames(n.set(me, 'You')));
   }, [groupId, me]);
   useFocusEffect(load);
 

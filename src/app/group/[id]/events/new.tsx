@@ -6,6 +6,7 @@ import { supabase } from '../../../../lib/supabase';
 import { KINDS, ordinal, payouts } from '../../../../lib/events';
 import type { EventKind, GroupEvent } from '../../../../lib/types';
 import { colors, placeholder, ui } from '../../../../lib/ui';
+import { useCoinName } from '../../../../lib/coinName';
 import { WuCoin } from '../../../../lib/WuCoin';
 import { SubmitButton } from '../../../../lib/SubmitButton';
 import { parseTime } from '../../../../lib/dateInput';
@@ -23,6 +24,7 @@ const parseShares = (text: string) => {
 };
 
 export default function NewEventScreen() {
+  const coin = useCoinName();
   // The Create sheet passes ?kind=golf|poker|other.
   const { id: groupId, kind: kindParam } = useLocalSearchParams<{ id: string; kind?: string }>();
   const [name, setName] = useState('');
@@ -55,7 +57,7 @@ export default function NewEventScreen() {
         event_location: location.trim() || null,
       })
       .single<GroupEvent>();
-    if (error) return setError(error.message);
+    if (error) return setError(coin.fixError(error.message));
     router.replace(`/group/${groupId}/events/${data.id}`);
   }
 
@@ -69,7 +71,7 @@ export default function NewEventScreen() {
         ))}
       </View>
       <TextInput style={ui.input} placeholder="Name, e.g. Saturday at Pebble" placeholderTextColor={placeholder} maxLength={60} value={name} onChangeText={setName} />
-      <TextInput style={ui.input} placeholder="Buy-in per player (WuCoins)" placeholderTextColor={placeholder} keyboardType="number-pad" value={buyIn} onChangeText={setBuyIn} />
+      <TextInput style={ui.input} placeholder={`Buy-in per player (${coin.many})`} placeholderTextColor={placeholder} keyboardType="number-pad" value={buyIn} onChangeText={setBuyIn} />
 
       <Text style={{ fontWeight: '700' }}>When</Text>
       <DayPicker onChange={setDay} />
@@ -77,9 +79,7 @@ export default function NewEventScreen() {
       {!clock && <Text style={ui.error}>Enter a time like 7pm, 7:30 pm or 19:30.</Text>}
       <TextInput style={ui.input} placeholder="Location (optional)" placeholderTextColor={placeholder} maxLength={80} value={location} onChangeText={setLocation} />
 
-      {kind === 'poker' ? (
-        <Text style={ui.muted}>Enter chip counts at the end. Pot splits by chips.</Text>
-      ) : (
+      {kind !== 'poker' && (
         <>
           <Text style={{ fontWeight: '700' }}>Payout</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -92,8 +92,7 @@ export default function NewEventScreen() {
           <TextInput style={ui.input} placeholder="Or type shares, e.g. 5/3/2" placeholderTextColor={placeholder} maxLength={30} value={split} onChangeText={setSplit} />
           {!shares && <Text style={ui.error}>Type whole numbers like 5/3/2, first place above 0.</Text>}
           <Text style={ui.muted}>
-            {kind === 'golf' ? 'Lowest net score wins.' : 'You rank everyone at the end.'} With 4 players at{' '}
-            {valid ? coins : 100} each:
+            With 4 players at {valid ? coins : 100} each:
           </Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {preview.map((amount, i) => (

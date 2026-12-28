@@ -1,7 +1,7 @@
 // One shared model for Home and My Bets. Friendly bets, sports bets, fantasy bets and events are read
 // from their existing tables and translated here; nothing is stored in this shape.
 import { supabase } from './supabase';
-import type { Bracket, FantasyBet, FantasyMatchup, FriendlyBet, FriendlyWager, GroupEvent, Parlay, ParlayLeg, PropBet, SportsBet } from './types';
+import type { BetSide, Bracket, FantasyBet, FantasyMatchup, FriendlyBet, FriendlyWager, GroupEvent, Parlay, ParlayLeg, PropBet, SportsBet } from './types';
 
 export type ActivityType = 'friendly' | 'sports' | 'fantasy' | 'event' | 'bracket';
 
@@ -53,6 +53,8 @@ export type Activity = {
   actionLabel: string | null;
   featured: boolean; // friendly bets and events that are not over
   deepLink: string; // screen that opens it
+  subjectId?: string | null; // friendly bets only: who the bet is about
+  sides?: { side: BetSide; label: string; amount: number; userIds: string[] }[]; // friendly bets only: who is on each side, and for how much
 };
 
 export type MyBetsTab = 'ongoing' | 'awaiting' | 'history';
@@ -100,9 +102,10 @@ export function fromEvent(e: EventRow, me: string): Activity {
     location: e.location,
     stake: mine ? e.buy_in : null,
     buyIn: e.buy_in,
-    result: done ? (mine.payout ? 'won' : 'lost') : null,
+    // Several people can be paid (poker splits by chips), so winning means getting back more than you put in.
+    result: !done ? null : (mine.payout ?? 0) > e.buy_in ? 'won' : mine.payout === e.buy_in ? 'push' : 'lost',
     payout: done ? mine.payout ?? 0 : null,
-    winnerIds: status === 'completed' ? e.event_players.filter((p) => (p.payout ?? 0) > 0).map((p) => p.user_id) : [],
+    winnerIds: status === 'completed' ? e.event_players.filter((p) => (p.payout ?? 0) > e.buy_in).map((p) => p.user_id) : [],
     action,
     requiresAction: action !== null,
     actionLabel: action && ACTION_LABELS[action],
@@ -145,6 +148,11 @@ export function fromFriendlyBet(b: FriendlyRow, me: string, now = new Date()): A
     actionLabel: action && ACTION_LABELS[action],
     featured: status !== 'completed' && status !== 'cancelled',
     deepLink: `/group/${b.group_id}/friendly/${b.id}`,
+    subjectId: b.subject_id,
+    sides: (['a', 'b'] as const).map((side) => {
+      const on = b.friendly_wagers.filter((w) => w.side === side);
+      return { side, label: side === 'a' ? b.side_a : b.side_b, amount: on.reduce((n, w) => n + w.amount, 0), userIds: [...new Set(on.map((w) => w.user_id))] };
+    }),
   };
 }
 
@@ -227,7 +235,7 @@ export function fromParlay(p: ParlayRow, now = new Date()): Activity {
     id: p.id,
     groupId: p.group_id,
     type: 'sports',
-    title: `Parlay · ${p.parlay_legs.length} legs`,
+    title: `Parlay, ${p.parlay_legs.length} legs`,
     userRole: 'bettor',
     userPosition: p.parlay_legs.map(legLabel).join(' + '),
     rsvp: null,

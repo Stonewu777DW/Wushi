@@ -1,12 +1,18 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
+import { HeaderBackButton } from 'expo-router/react-navigation';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../../lib/Text';
+import { continueSetup, resetAsked } from '../../lib/account';
+import { GroupIcon } from '../../lib/GroupIcon';
 import { useActiveGroup } from '../../lib/activeGroup';
+import { useBack } from '../../lib/back';
 import { useSession } from '../../lib/session';
 import { useUnreadCount } from '../../lib/notifications';
-import { colors } from '../../lib/ui';
+import { colors, ui } from '../../lib/ui';
+import { Welcome } from '../../lib/Welcome';
 import { WuCoin } from '../../lib/WuCoin';
 
 type IconName = keyof typeof Icon.glyphMap;
@@ -16,13 +22,18 @@ const icon = (name: IconName) => ({ focused, size }: { focused: boolean; size: n
 
 function GroupSwitcher() {
   const { group } = useActiveGroup();
+  const back = useBack();
   return (
-    <Link href="/groups" asChild>
-      <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, maxWidth: 220 }}>
-        <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '700' }}>{group?.name ?? 'Wushi'}</Text>
-        <Icon name="chevron-down" size={16} color={colors.accent} />
-      </Pressable>
-    </Link>
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {back && <HeaderBackButton tintColor={colors.text} displayMode="minimal" onPress={back} />}
+      <Link href="/groups" asChild>
+        <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: back ? 6 : 16, maxWidth: 200 }}>
+          {group?.icon_url && <View style={{ marginRight: 6 }}><GroupIcon group={group} size={26} /></View>}
+          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '700', flexShrink: 1 }}>{group?.name ?? 'Klore'}</Text>
+          <Icon name="chevron-down" size={16} color={colors.accent} />
+        </Pressable>
+      </Link>
+    </View>
   );
 }
 
@@ -47,7 +58,7 @@ function TopBarRight() {
   );
 }
 
-// The center + is a raised yellow button that opens the /create sheet instead of switching tabs.
+// The center + is a raised accent button that opens the /create sheet instead of switching tabs.
 function CreateButton() {
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
@@ -64,7 +75,18 @@ function CreateButton() {
 }
 
 export default function TabsLayout() {
-  const { reload } = useActiveGroup();
+  const { reload, group, loading } = useActiveGroup();
+  // Signing in and reopening the app land here, so this is where unfinished setup is picked up.
+  const [checked, setChecked] = useState(false);
+  useEffect(() => void continueSetup().then(() => setChecked(true)), []);
+  useEffect(() => {
+    const back = AppState.addEventListener('change', async (state) => {
+      if (state === 'active' && await resetAsked()) router.navigate('/reset-request');
+    });
+    return () => back.remove();
+  }, []);
+  // Every tab is about the active group, so without one there is only the welcome screen.
+  if (!group) return loading || !checked ? <View style={ui.screen}><ActivityIndicator color={colors.accent} /></View> : <Welcome />;
   return (
     <Tabs
       // Refresh groups and balance whenever a tab comes back into view (e.g. after placing a bet).
@@ -78,11 +100,11 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.border },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline') }} />
-      <Tabs.Screen name="my-bets" options={{ title: 'My Bets', tabBarIcon: icon('receipt-text-outline') }} />
-      <Tabs.Screen name="add" options={{ title: 'Create', tabBarButton: () => <CreateButton /> }} />
-      <Tabs.Screen name="leaderboard" options={{ title: 'Leaderboard', tabBarIcon: icon('trophy-outline') }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('account-circle-outline') }} />
+      <Tabs.Screen name="index" options={{ title: 'Timeline', tabBarIcon: icon('timeline-outline') }} />
+      <Tabs.Screen name="wushi" options={{ title: 'Wushi', tabBarIcon: icon('poker-chip') }} />
+      <Tabs.Screen name="add" options={{ title: 'Add', tabBarButton: () => <CreateButton /> }} />
+      <Tabs.Screen name="hall" options={{ title: 'Hall of Fame', tabBarIcon: icon('crown-outline') }} />
+      <Tabs.Screen name="group" options={{ title: 'Group', tabBarIcon: icon('account-group-outline') }} />
     </Tabs>
   );
 }

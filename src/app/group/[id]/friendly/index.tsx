@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { Text } from '../../../../lib/Text';
 import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { listBets, listMembers, timeLeft } from '../../../../lib/friendlyBets';
+import { listBets, timeLeft } from '../../../../lib/friendlyBets';
+import { fetchNames } from '../../../../lib/members';
 import type { FriendlyBet } from '../../../../lib/types';
 import { colors, ui } from '../../../../lib/ui';
 
@@ -13,10 +14,10 @@ export default function FriendlyBetsScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    Promise.all([listBets(groupId), listMembers(groupId)])
+    Promise.all([listBets(groupId), fetchNames(groupId)])
       .then(([b, m]) => {
         setBets(b);
-        setNames(new Map(m.map((x) => [x.user_id, x.name])));
+        setNames(m);
       })
       .catch((e: Error) => setError(e.message));
   }, [groupId]);
@@ -32,7 +33,7 @@ export default function FriendlyBetsScreen() {
         data={bets ?? []}
         keyExtractor={(b) => b.id}
         contentContainerStyle={{ gap: 10 }}
-        ListEmptyComponent={bets ? <Text style={ui.muted}>No bets yet. Make the first line.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
+        ListEmptyComponent={bets ? <Text style={ui.muted}>No bets yet.</Text> : error ? undefined : <ActivityIndicator color={colors.accent} />}
         renderItem={({ item }) => (
           <Link href={`/group/${groupId}/friendly/${item.id}`} asChild>
             <Pressable style={ui.card}>

@@ -12,9 +12,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     async function update(session: Session | null) {
       // A session whose account has no profile (deleted or reset account) can't use the app: sign it out.
+      // Only when the database says so: a failed request (offline, page reloaded midway) must not sign anyone out.
       if (session) {
-        const { data: profile } = await supabase.from('profiles').select('id').eq('id', session.user.id).maybeSingle();
-        if (!profile) return void supabase.auth.signOut();
+        const { data: profile, error } = await supabase.from('profiles').select('id').eq('id', session.user.id).maybeSingle();
+        if (!profile && !error) return void supabase.auth.signOut();
       }
       setState({ session, loading: false });
     }

@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
   roundName: { fontWeight: '800', fontSize: 13, color: kinds.bracket.color },
   roundPts: { fontSize: 12, color: colors.muted, marginBottom: 6 },
   match: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.surface, overflow: 'hidden' },
-  highlight: { borderColor: colors.accent, boxShadow: '0 0 14px rgba(255, 204, 0, 0.25)' },
+  highlight: { borderColor: colors.accent, boxShadow: `0 0 14px ${colors.accentDim}` },
   row: { height: ROW, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 },
   divider: { borderBottomWidth: 1, borderColor: colors.border },
   chosen: { backgroundColor: colors.accentDim },

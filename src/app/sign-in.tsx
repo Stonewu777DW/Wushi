@@ -1,62 +1,33 @@
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { ScrollView, TextInput } from 'react-native';
+import { router } from 'expo-router';
+import { Tap } from '../lib/Card';
+import { LoreHeader } from '../lib/LoreHeader';
+import { PasswordInput } from '../lib/PasswordInput';
+import { SubmitButton } from '../lib/SubmitButton';
 import { Text } from '../lib/Text';
-import { supabase } from '../lib/supabase';
-import { InstallHint } from '../lib/InstallHint';
-import { placeholder, ui } from '../lib/ui';
-import { WuCoin } from '../lib/WuCoin';
+import { signIn } from '../lib/account';
+import { colors, placeholder, ui } from '../lib/ui';
 
-// Username + password only. Supabase Auth needs an email, so each username maps to an
-// address nobody receives mail at. "Confirm email" is off, so no email is ever sent.
-const loginEmail = (username: string) => `${username.toLowerCase()}@users.wushi.app`;
-const USERNAME = /^[a-zA-Z0-9_]{3,20}$/;
-
-export default function SignIn() {
+export default function SignInScreen() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-
-  function check() {
-    if (!USERNAME.test(username.trim())) return 'Username: 3 to 20 letters, numbers or underscores.';
-    if (password.length < 6) return 'Password: at least 6 characters.';
-    return null;
-  }
-
-  async function signIn() {
-    const problem = check();
-    if (problem) return setError(problem);
-    const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(username.trim()), password });
-    setError(error ? 'Wrong username or password.' : null);
-  }
-
-  async function signUp() {
-    const problem = check();
-    if (problem) return setError(problem);
-    const name = username.trim();
-    // A database trigger creates the profile from this username.
-    const { error } = await supabase.auth.signUp({ email: loginEmail(name), password, options: { data: { username: name } } });
-    setError(error ? (error.code === 'user_already_exists' ? 'That username is taken.' : error.message) : null);
-  }
+  const ready = !!username.trim() && !!password;
+  const submit = async () => setError(await signIn(username, password));
 
   return (
-    <View style={ui.screen}>
-      <View style={{ alignItems: 'center', gap: 8, marginVertical: 24 }}>
-        <WuCoin size={72} />
-        <Text style={[ui.title, { fontSize: 32 }]}>Wushi</Text>
-      </View>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+      <LoreHeader title="Welcome back" />
       <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Username" autoCapitalize="none" autoCorrect={false}
-        value={username} onChangeText={setUsername} />
-      <TextInput style={ui.input} placeholderTextColor={placeholder} placeholder="Password (6+ characters)" secureTextEntry
-        value={password} onChangeText={setPassword} />
-      <Pressable style={ui.button} onPress={signIn}>
-        <Text style={ui.buttonText}>Sign in</Text>
-      </Pressable>
-      <Pressable onPress={signUp}>
-        <Text style={[ui.link, { textAlign: 'center' }]}>New here? Create account</Text>
-      </Pressable>
+        autoComplete="username" maxLength={20} value={username} onChangeText={setUsername} />
+      <PasswordInput placeholder="Password" value={password} onChangeText={setPassword} onSubmitEditing={ready ? submit : undefined} />
       {error && <Text style={ui.error}>{error}</Text>}
-      <Text style={[ui.muted, { textAlign: 'center' }]}>Forgot password? Ask Stone to reset it.</Text>
-      <InstallHint />
-    </View>
+      <SubmitButton label="Sign in" disabled={!ready} onPress={submit} />
+      <Tap href="/forgot" style={{ alignItems: 'center', paddingVertical: 10 }}><Text style={ui.link}>Forgot password?</Text></Tap>
+      <Tap onPress={() => router.replace('/sign-up')} style={{ alignItems: 'center', paddingVertical: 10 }}>
+        <Text style={ui.muted}>New here? <Text style={[ui.link, { fontSize: 14 }]}>Create account</Text></Text>
+      </Tap>
+    </ScrollView>
   );
 }

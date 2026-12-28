@@ -5,7 +5,7 @@ import { SubmitButton } from '../../../lib/SubmitButton';
 import { Text } from '../../../lib/Text';
 import { useSession } from '../../../lib/session';
 import { supabase } from '../../../lib/supabase';
-import { memberNames } from '../../../lib/events';
+import { fetchMembers } from '../../../lib/members';
 import type { GolfRound } from '../../../lib/types';
 import { colors, placeholder, ui } from '../../../lib/ui';
 
@@ -23,9 +23,9 @@ export default function GolfScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    memberNames(groupId).then(async (names) => {
+    fetchMembers(groupId).then(async (members) => {
       const rows = await Promise.all(
-        [...names].map(async ([userId, name]) => {
+        members.map(async ({ id: userId, name }) => {
           const { data } = await supabase.rpc('golf_handicap', { g: groupId, u: userId });
           return { userId, name: userId === me ? 'You' : name, handicap: data as number | null };
         }),
