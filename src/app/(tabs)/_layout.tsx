@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text } from '../../lib/Text';
-import { continueSetup } from '../../lib/account';
+import { continueSetup, resetAsked } from '../../lib/account';
 import { GroupIcon } from '../../lib/GroupIcon';
 import { useActiveGroup } from '../../lib/activeGroup';
 import { useSession } from '../../lib/session';
@@ -73,6 +73,12 @@ export default function TabsLayout() {
   // Signing in and reopening the app land here, so this is where unfinished setup is picked up.
   const [checked, setChecked] = useState(false);
   useEffect(() => void continueSetup().then(() => setChecked(true)), []);
+  useEffect(() => {
+    const back = AppState.addEventListener('change', async (state) => {
+      if (state === 'active' && await resetAsked()) router.navigate('/reset-request');
+    });
+    return () => back.remove();
+  }, []);
   // Every tab is about the active group, so without one there is only the welcome screen.
   if (!group) return loading || !checked ? <View style={ui.screen}><ActivityIndicator color={colors.accent} /></View> : <Welcome />;
   return (

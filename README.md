@@ -29,7 +29,7 @@ The web build is an installable app (no app store): `public/manifest.json` + `pu
 
 ### Reset a password
 
-Everyone writes their own secret question and answer after sign up. "Forgot password?" on the sign-in screen asks it and sets a new password; five wrong answers lock it for a day. The question can be changed from the profile, with the password. The email or phone from sign up is only stored for now (`recovery_contacts`, unverified): nothing uses it yet.
+Everyone writes their own secret question and answer after sign up. "Forgot password?" on the sign-in screen asks it; the owner then says yes on a device where they are signed in, or the reset opens after 24 hours. Five wrong answers lock it for a day. The question can be changed from the profile, with the password. The email or phone from sign up is only stored for now (`recovery_contacts`, unverified): nothing uses it yet.
 
 For someone who forgot the answer too: in the Supabase SQL editor, replace both values and run:
 

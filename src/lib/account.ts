@@ -57,12 +57,19 @@ export async function signUp(username: string, password: string, contact: string
   return error.code === 'user_already_exists' ? 'That username is taken.' : error.message;
 }
 
+// Whether someone answered this account's secret question and the owner has not said yes or no.
+export async function resetAsked() {
+  const { count } = await supabase.from('reset_requests').select('*', { count: 'exact', head: true }).is('approved_at', null).eq('blocked', false);
+  return !!count;
+}
+
 // Runs each time the app opens signed in. An account without a secret question, new or from before Klore, makes one first.
 // A failed check changes nothing: it runs again next time.
 export async function continueSetup() {
   const { data: { session } } = await supabase.auth.getSession();
   const { data, error } = await supabase.rpc('recovery_question', { for_username: session!.user.email!.split('@')[0] });
   if (data === null && !error) router.replace('/recovery?first=1');
+  else if (await resetAsked()) router.push('/reset-request');
   else await openPendingInvite();
 }
 

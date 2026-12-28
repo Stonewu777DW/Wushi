@@ -154,13 +154,34 @@ begin
   end if;
   insert into recovery_questions (user_id, question, answer_hash) values (auth.uid(), trim(new_question), hash_answer(answer))
     on conflict (user_id) do update set question = excluded.question, answer_hash = excluded.answer_hash;
+  delete from reset_requests where user_id = auth.uid();
   return true;
 end $$;
 
--- Called signed out. False: wrong answer. A right one signs out every device and stops their phone notifications.
-create function reset_password(for_username text, answer text, new_password text) returns boolean
+-- A right answer is not enough, because friends may know it: the owner is asked on the devices they are signed in on.
+create table reset_requests (
+  user_id uuid primary key references profiles on delete cascade,
+  asked_at timestamptz not null default now(),
+  approved_at timestamptz,
+  blocked boolean not null default false -- until they change the question, since someone else knows the answer
+);
+alter table reset_requests enable row level security;
+create policy "only your own" on reset_requests for select to authenticated using (user_id = auth.uid());
+revoke all on reset_requests from public, anon, authenticated;
+grant select on reset_requests to authenticated;
+
+-- "Was this you?"
+create function answer_reset_request(mine boolean) returns void
+language sql security definer set search_path = public as $$
+  update reset_requests set approved_at = case when mine then now() end, blocked = not mine where user_id = auth.uid();
+$$;
+
+-- Called signed out. 'wrong': wrong answer. 'waiting': right, and asked again later with the same answer it goes through once
+-- the owner said yes (within the hour), or 24 hours after the first time without a reply. 'done': changed, every device is
+-- signed out and gets no more notifications.
+create function reset_password(for_username text, answer text, new_password text) returns text
 language plpgsql security definer set search_path = public as $$
-declare r recovery_questions;
+declare r recovery_questions; req reset_requests;
 begin
   if length(new_password) < 8 then raise exception 'Password: at least 8 characters'; end if;
   if new_password !~ '[^a-zA-Z0-9]' then raise exception 'Password: add a special character, like ! or ?'; end if;
@@ -170,17 +191,29 @@ begin
 
   if r.answer_hash is distinct from extensions.crypt(clean_answer(answer), r.answer_hash) then
     perform count_wrong_try(r.user_id);
-    return false;
+    return 'wrong';
   end if;
 
+  select * into req from reset_requests where user_id = r.user_id;
+  if req.blocked then raise exception 'The owner said no to this reset'; end if;
+  if (req.approved_at > now() - interval '1 hour' or (req.approved_at is null and req.asked_at between now() - interval '7 days' and now() - interval '24 hours')) is not true then
+    if req.user_id is null or req.approved_at is not null or req.asked_at < now() - interval '7 days' then
+      insert into reset_requests (user_id) values (r.user_id) on conflict (user_id) do update set asked_at = now(), approved_at = null;
+      insert into notices (group_id, user_id, kind, body, path)
+        select group_id, r.user_id, 'security', 'Someone is resetting your password. Was this you?', '/reset-request' from group_members where user_id = r.user_id;
+    end if;
+    return 'waiting';
+  end if;
+
+  delete from reset_requests where user_id = r.user_id;
   delete from recovery_tries where user_id = r.user_id;
   update auth.users set encrypted_password = extensions.crypt(new_password, extensions.gen_salt('bf')) where id = r.user_id;
   delete from auth.sessions where user_id = r.user_id;
   delete from push_subscriptions where user_id = r.user_id;
-  return true;
+  return 'done';
 end $$;
 
 revoke execute on function clean_answer, hash_answer, check_tries, count_wrong_try from public, anon, authenticated;
-revoke execute on function recovery_question, set_recovery_question, reset_password from public, anon;
+revoke execute on function recovery_question, set_recovery_question, reset_password, answer_reset_request from public, anon;
 grant execute on function recovery_question, reset_password to anon, authenticated;
-grant execute on function set_recovery_question to authenticated;
+grant execute on function set_recovery_question, answer_reset_request to authenticated;

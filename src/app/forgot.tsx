@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ScrollView, TextInput } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, TextInput } from 'react-native';
 import { LoreHeader } from '../lib/LoreHeader';
 import { PasswordInput } from '../lib/PasswordInput';
 import { SubmitButton } from '../lib/SubmitButton';
@@ -8,12 +8,13 @@ import { passwordOk, signIn } from '../lib/account';
 import { supabase } from '../lib/supabase';
 import { colors, placeholder, ui } from '../lib/ui';
 
-// Username first, then that account's own question. The right answer sets a new password and signs in.
+// Username first, then that account's own question. The right answer waits for a yes on a signed-in device, or 24 hours.
 export default function ForgotScreen() {
   const [username, setUsername] = useState('');
   const [question, setQuestion] = useState<string | null>(null);
   const [answer, setAnswer] = useState('');
   const [password, setPassword] = useState('');
+  const [waiting, setWaiting] = useState(false); // right answer, the owner has not replied
   const [error, setError] = useState<string | null>(null);
 
   async function ask() {
@@ -23,11 +24,32 @@ export default function ForgotScreen() {
   }
 
   async function reset() {
-    const { data: right, error } = await supabase.rpc('reset_password', { for_username: username, answer, new_password: password });
-    setError(error?.message ?? (right ? await signIn(username, password) : 'Wrong answer'));
+    const { data, error } = await supabase.rpc('reset_password', { for_username: username, answer, new_password: password });
+    setWaiting(data === 'waiting');
+    if (error) setError(error.message);
+    else if (data === 'done') setError(await signIn(username, password));
+    else setError(data === 'wrong' ? 'Wrong answer' : null);
   }
 
+  // Goes through by itself when they say yes while this is open.
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(reset, 5000);
+    return () => clearInterval(timer);
+  });
+
   const ready = !!answer.trim() && passwordOk(password);
+  if (waiting) {
+    return (
+      <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }}>
+        <LoreHeader title="Say yes on your phone">
+          <Text>Open Klore where you're still signed in.</Text>
+          <Text style={ui.muted}>Not signed in anywhere? Come back in 24 hours and answer again.</Text>
+        </LoreHeader>
+        <ActivityIndicator color={colors.accent} />
+      </ScrollView>
+    );
+  }
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
       <LoreHeader title={question ?? 'Reset your password'} />

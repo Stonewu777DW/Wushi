@@ -59,6 +59,7 @@ function RootStack() {
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="profile" options={{ title: 'Your profile' }} />
         <Stack.Screen name="recovery" options={{ title: 'Secret question' }} />
+        <Stack.Screen name="reset-request" options={{ title: 'Password reset' }} />
         <Stack.Screen name="create-profile" options={{ title: 'Your profile' }} />
         <Stack.Screen name="look" options={{ title: 'Group look' }} />
         <Stack.Screen name="member/[id]" options={{ title: '' }} />

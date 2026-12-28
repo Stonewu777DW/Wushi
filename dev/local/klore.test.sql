@@ -198,16 +198,49 @@ select pg_temp.fails($$select set_recovery_question('Who is it now?', 'somebody'
 select set_config('request.jwt.claims', '', true) \g /dev/null
 select pg_temp.ok(recovery_question(' Demo_Lee ') = 'Who cried at the movies?' and recovery_question('nobody_here') is null, 'question readable signed out');
 select pg_temp.fails($$select reset_password('nobody_here', 'uncle max', 'newpassword!')$$, 'No question');
-select pg_temp.ok(not reset_password('demo_lee', 'aunt max', 'newpassword!'), 'wrong answer');
-select pg_temp.ok(reset_password('Demo_Lee', 'uncle  max', 'newpassword!'), 'right answer, spelled loosely');
+select pg_temp.ok(reset_password('demo_lee', 'aunt max', 'newpassword!') = 'wrong', 'wrong answer');
+-- The right answer waits for the owner. They hear about it once, however often it is asked.
+select pg_temp.ok(reset_password('Demo_Lee', 'uncle  max', 'newpassword!') = 'waiting' and reset_password('demo_lee', 'uncle max', 'newpassword!') = 'waiting', 'right answer, spelled loosely, waits');
+select pg_temp.fails('select answer_reset_request(true)', 'permission denied');
+reset role;
+select pg_temp.ok((select encrypted_password = extensions.crypt('password', encrypted_password) from auth.users where id = pg_temp.id('lee')), 'nothing changed yet');
+select pg_temp.ok((select count(*) = 1 from notices where user_id = pg_temp.id('lee') and path = '/reset-request'), 'the owner is asked once');
+set local role authenticated; select pg_temp.act('demo_kim');
+select pg_temp.ok((select count(*) = 0 from reset_requests), 'nobody else sees the request');
+select answer_reset_request(true) \g /dev/null
+set local role anon;
+select pg_temp.ok(reset_password('demo_lee', 'uncle max', 'newpassword!') = 'waiting', 'nobody else can approve it');
+-- No: blocked until the question changes.
+set local role authenticated; select pg_temp.act('demo_lee');
+select pg_temp.ok((select count(*) = 1 from reset_requests), 'the owner sees it');
+select answer_reset_request(false) \g /dev/null
+set local role anon;
+select pg_temp.fails($$select reset_password('demo_lee', 'uncle max', 'newpassword!')$$, 'said no');
+set local role authenticated;
+select pg_temp.ok(set_recovery_question('Who cried at the movies?', 'Uncle Max', 'password'), 'changed again');
+-- Yes: goes through, for an hour.
+set local role anon; select pg_temp.ok(reset_password('demo_lee', 'uncle max', 'newpassword!') = 'waiting', 'asked again');
+set local role authenticated; select answer_reset_request(true) \g /dev/null
+reset role; update reset_requests set approved_at = now() - interval '2 hours'; set local role anon;
+select pg_temp.ok(reset_password('demo_lee', 'uncle max', 'newpassword!') = 'waiting', 'an old yes is a new request');
+set local role authenticated; select answer_reset_request(true) \g /dev/null
+set local role anon;
+select pg_temp.ok(reset_password('demo_lee', 'uncle max', 'newpassword!') = 'done', 'approved');
+-- No reply: open after 24 hours, and a new request after a week.
+select pg_temp.ok(reset_password('demo_lee', 'uncle max', 'newpassword!') = 'waiting', 'each reset is asked');
+reset role; update reset_requests set asked_at = now() - interval '8 days'; set local role anon;
+select pg_temp.ok(reset_password('demo_lee', 'uncle max', 'newpassword!') = 'waiting', 'a forgotten request starts over');
+reset role; update reset_requests set asked_at = now() - interval '25 hours'; set local role anon;
+select pg_temp.ok(reset_password('demo_lee', 'uncle max', 'newpassword!') = 'done', 'open after a day');
+select set_config('request.jwt.claims', '', true) \g /dev/null
 -- Five wrong answers in a day lock it, also for the right one, and tell the owner. The count starts over after a right one.
-select pg_temp.ok(not bool_or(reset_password('demo_lee', 'guess ' || n, 'newpassword!')), 'five wrong') from generate_series(1, 5) n;
+select pg_temp.ok(bool_and(reset_password('demo_lee', 'guess ' || n, 'newpassword!') = 'wrong'), 'five wrong') from generate_series(1, 5) n;
 select pg_temp.fails($$select reset_password('demo_lee', 'uncle max', 'newpassword!')$$, 'Too many');
 reset role;
-select pg_temp.ok((select count(*) = 1 from notices where user_id = pg_temp.id('lee') and kind = 'security'), 'the owner hears about it');
+select pg_temp.ok((select count(*) = 1 from notices where user_id = pg_temp.id('lee') and path = '/recovery'), 'the owner hears about it');
 update recovery_tries set since = now() - interval '25 hours';
 set local role anon;
-select pg_temp.ok(not reset_password('demo_lee', 'guess again', 'newpassword!'), 'open again a day later');
+select pg_temp.ok(reset_password('demo_lee', 'guess again', 'newpassword!') = 'wrong', 'open again a day later');
 
 -- Guessing the password on an open phone runs into the same limit.
 reset role; delete from recovery_tries; set local role authenticated; select pg_temp.act('demo_lee');
@@ -232,6 +265,8 @@ insert into push_subscriptions (endpoint, user_id, keys) values ('https://push.t
 set local role anon;
 select pg_temp.fails($$select reset_password('demo_lee', 'uncle max', 'short1!')$$, 'at least 8 characters');
 select pg_temp.fails($$select reset_password('demo_lee', 'uncle max', 'longenough1')$$, 'special character');
+select reset_password('demo_lee', 'uncle max', 'longenough1!') \g /dev/null
+reset role; update reset_requests set asked_at = now() - interval '25 hours'; set local role anon;
 select reset_password('demo_lee', 'uncle max', 'longenough1!') \g /dev/null
 reset role;
 select pg_temp.ok((select count(*) = 0 from auth.sessions where user_id = pg_temp.id('lee')), 'reset signs out every device');
