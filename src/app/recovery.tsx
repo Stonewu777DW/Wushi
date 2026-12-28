@@ -13,20 +13,21 @@ import { colors, placeholder, ui } from '../lib/ui';
 // Your own question and answer, for a forgotten password. ?first=1 is the step an account without one is sent to.
 export default function RecoveryScreen() {
   const first = useLocalSearchParams<{ first?: string }>().first === '1';
-  const me = useSession().session!.user.id;
+  const { id: me, created_at } = useSession().session!.user;
+  const justSignedUp = first && Date.now() - new Date(created_at).getTime() < 3_600_000; // as in set_recovery_question
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [needsProfile, setNeedsProfile] = useState(false); // no name yet: a new account, with the profile step still to come
-  const ready = !!question.trim() && !!answer.trim() && (first || !!password);
+  const ready = !!question.trim() && !!answer.trim() && (justSignedUp || !!password);
 
   useEffect(() => {
     if (first) void supabase.from('profiles').select('display_name').eq('id', me).single().then(({ data }) => setNeedsProfile(data?.display_name === null));
   }, [first, me]);
 
   async function save() {
-    const { data: saved, error } = await supabase.rpc('set_recovery_question', { new_question: question, answer, password: first ? null : password });
+    const { data: saved, error } = await supabase.rpc('set_recovery_question', { new_question: question, answer, password: justSignedUp ? null : password });
     if (error) return setError(error.message);
     if (!saved) return setError('Invalid password');
     if (!first) return router.canGoBack() ? router.back() : router.replace('/profile');
@@ -43,7 +44,7 @@ export default function RecoveryScreen() {
           value={question} onChangeText={setQuestion} />
         <TextInput style={ui.input} accessibilityLabel="Answer" placeholderTextColor={placeholder} placeholder="Answer only you know" autoCapitalize="none" autoCorrect={false}
           autoComplete="off" maxLength={60} value={answer} onChangeText={setAnswer} />
-        {!first && <PasswordInput placeholder="Current password" value={password} onChangeText={setPassword} />}
+        {!justSignedUp && <PasswordInput placeholder="Current password" value={password} onChangeText={setPassword} />}
         <Text style={ui.muted}>Anyone can see the question. If a friend knows the answer, they can get into your account.</Text>
       </View>
       {error && <Text style={ui.error}>{error}</Text>}

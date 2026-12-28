@@ -186,7 +186,10 @@ select pg_temp.ok(recovery_question('demo_lee') is null, 'no question yet');
 select pg_temp.fails($$select set_recovery_question('Who cried at the movies?', 'Max')$$, 'at least 4');
 select pg_temp.fails($$select set_recovery_question('Who cried at the movies?', ' Movies ')$$, 'in the question');
 select pg_temp.fails($$select set_recovery_question('What is my name?', 'demo_LEE')$$, 'your username');
-select pg_temp.ok(set_recovery_question('Who cried at the movies?', '  Uncle   MAX '), 'first question needs no password');
+reset role; update auth.users set created_at = now() - interval '2 hours' where id = pg_temp.id('lee'); set local role authenticated;
+select pg_temp.ok(not set_recovery_question('Who cried at the movies?', 'Uncle Max'), 'an older account needs the password for its first question too');
+reset role; update auth.users set created_at = now() where id = pg_temp.id('lee'); set local role authenticated;
+select pg_temp.ok(set_recovery_question('Who cried at the movies?', '  Uncle   MAX '), 'right after sign up it needs no password');
 select pg_temp.ok(not set_recovery_question('Who is it now?', 'somebody'), 'changing it needs the password');
 select pg_temp.ok(set_recovery_question('Who cried at the movies?', 'Uncle Max', 'password'), 'changed with the password');
 select pg_temp.fails('select * from recovery_questions', 'permission denied');
@@ -202,9 +205,16 @@ select pg_temp.ok(not bool_or(reset_password('demo_lee', 'guess ' || n, 'newpass
 select pg_temp.fails($$select reset_password('demo_lee', 'uncle max', 'newpassword!')$$, 'Too many');
 reset role;
 select pg_temp.ok((select count(*) = 1 from notices where user_id = pg_temp.id('lee') and kind = 'security'), 'the owner hears about it');
-update recovery_questions set first_wrong_at = now() - interval '25 hours';
+update recovery_tries set since = now() - interval '25 hours';
 set local role anon;
 select pg_temp.ok(not reset_password('demo_lee', 'guess again', 'newpassword!'), 'open again a day later');
+
+-- Guessing the password on an open phone runs into the same limit.
+reset role; delete from recovery_tries; set local role authenticated; select pg_temp.act('demo_lee');
+select pg_temp.ok(not bool_or(set_recovery_question('Who is it now?', 'somebody', 'guess ' || n)), 'five wrong passwords') from generate_series(1, 5) n;
+select pg_temp.fails($$select set_recovery_question('Who is it now?', 'somebody', 'newpassword!')$$, 'Too many');
+select pg_temp.fails('select * from recovery_tries', 'permission denied');
+reset role; delete from recovery_tries;
 
 -- Invite preview: works signed out, says nothing for a wrong code.
 reset role;

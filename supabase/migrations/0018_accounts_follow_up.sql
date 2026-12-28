@@ -80,12 +80,17 @@ drop table recovery_codes;
 create table recovery_questions (
   user_id uuid primary key references profiles on delete cascade,
   question text not null check (length(question) between 5 and 120), -- anyone who knows the username can read it
-  answer_hash text not null,
-  wrong int not null default 0, -- wrong answers since first_wrong_at
-  first_wrong_at timestamptz not null default now()
+  answer_hash text not null
 );
-alter table recovery_questions enable row level security; -- no policies: only the functions below touch it
-revoke all on recovery_questions from public, anon, authenticated;
+create table recovery_tries (
+  user_id uuid primary key references profiles on delete cascade,
+  wrong int not null default 0, -- wrong answers and passwords since then
+  since timestamptz not null default now()
+);
+-- No policies: only the functions below touch them.
+alter table recovery_questions enable row level security;
+alter table recovery_tries enable row level security;
+revoke all on recovery_questions, recovery_tries from public, anon, authenticated;
 
 -- "  Uncle   MAX " and "uncle max" are the same answer.
 create function clean_answer(answer text) returns text language sql immutable as $$
@@ -96,13 +101,40 @@ create function hash_answer(answer text) returns text language sql set search_pa
   select extensions.crypt(clean_answer(answer), extensions.gen_salt('bf'));
 $$;
 
+alter table notices drop constraint notices_kind_check;
+alter table notices add constraint notices_kind_check check (kind in ('look', 'tagged', 'quoted', 'reveal', 'awards', 'bet', 'month', 'todo', 'security'));
+
+-- Five wrong tries in 24 hours, then nothing works until they are over, not even the right one. Call check_tries first: it
+-- makes tries at the same moment wait for each other. After count_wrong_try, return false and never raise: raising would
+-- undo the count and leave guesses unlimited.
+create function check_tries(u uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare t recovery_tries;
+begin
+  insert into recovery_tries (user_id) values (u) on conflict do nothing;
+  select * into t from recovery_tries where user_id = u for update;
+  if t.since <= now() - interval '24 hours' then update recovery_tries set wrong = 0, since = now() where user_id = u;
+  elsif t.wrong >= 5 then raise exception 'Too many wrong tries. Try again tomorrow.'; end if;
+end $$;
+
+create function count_wrong_try(u uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare tries int;
+begin
+  update recovery_tries set wrong = wrong + 1, since = case when wrong = 0 then now() else since end where user_id = u returning wrong into tries;
+  if tries = 5 then
+    insert into notices (group_id, user_id, kind, body, path)
+      select group_id, u, 'security', 'Someone got your secret question or password wrong 5 times', '/recovery' from group_members where user_id = u;
+  end if;
+end $$;
+
 create function recovery_question(for_username text) returns text
 language sql stable security definer set search_path = public as $$
   select q.question from recovery_questions q join profiles p on p.id = q.user_id where lower(p.username) = lower(trim(for_username));
 $$;
 
--- The first one needs no password: the app asks for it right after sign up. Changing it does, or a borrowed phone
--- would be enough to take the account. False: wrong password.
+-- Needs the password, or a borrowed phone would be enough to take the account. Only the first question in the hour after
+-- sign up doesn't, because the password was typed a moment ago. False: wrong password.
 create function set_recovery_question(new_question text, answer text, password text default null) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare a text := clean_answer(answer);
@@ -113,46 +145,42 @@ begin
   if octet_length(a) > 72 then raise exception 'Answer: too long'; end if; -- bcrypt ignores the rest
   if a = (select lower(username) from profiles where id = auth.uid()) then raise exception 'The answer can''t be your username'; end if;
   if position(a in lower(new_question)) > 0 then raise exception 'The answer is in the question'; end if;
-  if exists (select 1 from recovery_questions where user_id = auth.uid()) and not exists (
-    select 1 from auth.users where id = auth.uid() and encrypted_password = extensions.crypt(password, encrypted_password)) then return false; end if;
+  perform check_tries(auth.uid());
+  if not exists (select 1 from auth.users where id = auth.uid() and (
+    encrypted_password = extensions.crypt(password, encrypted_password)
+    or (created_at > now() - interval '1 hour' and not exists (select 1 from recovery_questions where user_id = auth.uid())))) then
+    perform count_wrong_try(auth.uid());
+    return false;
+  end if;
   insert into recovery_questions (user_id, question, answer_hash) values (auth.uid(), trim(new_question), hash_answer(answer))
     on conflict (user_id) do update set question = excluded.question, answer_hash = excluded.answer_hash;
   return true;
 end $$;
 
-alter table notices drop constraint notices_kind_check;
-alter table notices add constraint notices_kind_check check (kind in ('look', 'tagged', 'quoted', 'reveal', 'awards', 'bet', 'month', 'todo', 'security'));
-
--- Called signed out. False: wrong answer. That must not raise, because raising would undo the count and leave guesses unlimited.
--- Five wrong in 24 hours lock it. A right one signs out every device and stops their phone notifications.
+-- Called signed out. False: wrong answer. A right one signs out every device and stops their phone notifications.
 create function reset_password(for_username text, answer text, new_password text) returns boolean
 language plpgsql security definer set search_path = public as $$
-declare r recovery_questions; tries int;
+declare r recovery_questions;
 begin
   if length(new_password) < 8 then raise exception 'Password: at least 8 characters'; end if;
   if new_password !~ '[^a-zA-Z0-9]' then raise exception 'Password: add a special character, like ! or ?'; end if;
-  select q.* into r from recovery_questions q join profiles p on p.id = q.user_id where lower(p.username) = lower(trim(for_username)) for update of q;
+  select q.* into r from recovery_questions q join profiles p on p.id = q.user_id where lower(p.username) = lower(trim(for_username));
   if r.user_id is null then raise exception 'No question for this username'; end if;
-  tries := case when r.first_wrong_at > now() - interval '24 hours' then r.wrong else 0 end;
-  if tries >= 5 then raise exception 'Too many wrong answers. Try again tomorrow.'; end if;
+  perform check_tries(r.user_id);
 
   if r.answer_hash is distinct from extensions.crypt(clean_answer(answer), r.answer_hash) then
-    update recovery_questions set wrong = tries + 1, first_wrong_at = case when tries = 0 then now() else first_wrong_at end where user_id = r.user_id;
-    if tries + 1 = 5 then
-      insert into notices (group_id, user_id, kind, body, path)
-        select group_id, r.user_id, 'security', 'Someone tried 5 wrong answers to your secret question', '/recovery' from group_members where user_id = r.user_id;
-    end if;
+    perform count_wrong_try(r.user_id);
     return false;
   end if;
 
-  update recovery_questions set wrong = 0 where user_id = r.user_id;
+  delete from recovery_tries where user_id = r.user_id;
   update auth.users set encrypted_password = extensions.crypt(new_password, extensions.gen_salt('bf')) where id = r.user_id;
   delete from auth.sessions where user_id = r.user_id;
   delete from push_subscriptions where user_id = r.user_id;
   return true;
 end $$;
 
-revoke execute on function clean_answer, hash_answer from public, anon, authenticated;
+revoke execute on function clean_answer, hash_answer, check_tries, count_wrong_try from public, anon, authenticated;
 revoke execute on function recovery_question, set_recovery_question, reset_password from public, anon;
 grant execute on function recovery_question, reset_password to anon, authenticated;
 grant execute on function set_recovery_question to authenticated;
