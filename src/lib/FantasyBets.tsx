@@ -3,6 +3,7 @@ import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SubmitButton } from './SubmitButton';
 import { Text } from './Text';
+import { fetchMembers } from './members';
 import { supabase } from './supabase';
 import type { FantasyBet, FantasyMatchup } from './types';
 import { colors, placeholder, ui } from './ui';
@@ -44,11 +45,7 @@ export function FantasyBets({ groupId: id }: { groupId: string }) {
 
   const load = useCallback(async () => {
     // Matchups come from the Yahoo leagues of this group's members.
-    const { data: members } = await supabase.from('group_members').select('user_id, profiles(username, display_name)').eq('group_id', id);
-    const nameOf = new Map((members ?? []).map((m) => {
-      const p = m.profiles as unknown as { username: string; display_name: string | null };
-      return [m.user_id as string, p.display_name ?? p.username];
-    }));
+    const nameOf = new Map((await fetchMembers(id)).map((m) => [m.id, m.name]));
     const { data: teams } = await supabase.from('fantasy_teams').select('team_key, user_id').in('user_id', [...nameOf.keys()]);
     setOwners(new Map((teams ?? []).map((t) => [t.team_key as string, nameOf.get(t.user_id)!])));
     const { data: user } = await supabase.auth.getUser();

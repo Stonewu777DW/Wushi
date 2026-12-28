@@ -7,6 +7,7 @@ import { SetupSteps } from '../lib/SetupSteps';
 import { SubmitButton } from '../lib/SubmitButton';
 import { Text } from '../lib/Text';
 import { finishSetup } from '../lib/account';
+import { BAD_BIRTHDAY, parseBirthday } from '../lib/birthday';
 import { useSession } from '../lib/session';
 import { pickSquarePhoto } from '../lib/squarePhoto';
 import { supabase } from '../lib/supabase';
@@ -19,6 +20,7 @@ export default function CreateProfileScreen() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [name, setName] = useState('');
+  const [birthday, setBirthday] = useState('');
   const [bio, setBio] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -35,7 +37,9 @@ export default function CreateProfileScreen() {
   }
 
   async function save() {
-    const { error } = await supabase.from('profiles').update({ display_name: name.trim(), bio: bio.trim() || null, avatar_url: photo }).eq('id', user.id);
+    const day = birthday.trim() ? parseBirthday(birthday) : null;
+    if (birthday.trim() && !day) return setError(BAD_BIRTHDAY);
+    const { error } = await supabase.from('profiles').update({ display_name: name.trim() || null, birthday: day, bio: bio.trim() || null, avatar_url: photo }).eq('id', user.id);
     if (error) return setError(error.message);
     await finishSetup();
   }
@@ -57,13 +61,14 @@ export default function CreateProfileScreen() {
         <TextInput style={[styles.field, styles.name]} accessibilityLabel="Your name" placeholderTextColor={placeholder} placeholder="Your name"
           autoComplete="name" maxLength={40} value={name} onChangeText={setName} />
         <Text style={ui.muted}>@{username}</Text>
-        <TextInput style={styles.field} accessibilityLabel="Bio" placeholderTextColor={placeholder} placeholder="One line about you (optional)"
+        <TextInput style={styles.field} accessibilityLabel="Birthday, month/day" placeholderTextColor={placeholder} placeholder="Birthday, month/day"
+          maxLength={5} value={birthday} onChangeText={setBirthday} />
+        <TextInput style={styles.field} accessibilityLabel="Bio" placeholderTextColor={placeholder} placeholder="One line about you"
           maxLength={160} value={bio} onChangeText={setBio} />
       </View>
 
       {error && <Text style={ui.error}>{error}</Text>}
-      <SubmitButton label="Done" disabled={!name.trim() || uploading} onPress={save} />
-      <Tap onPress={() => void finishSetup()} style={{ alignItems: 'center', paddingVertical: 10 }}><Text style={ui.muted}>Skip, use @{username}</Text></Tap>
+      <SubmitButton label="Done" disabled={uploading} onPress={save} />
     </ScrollView>
   );
 }

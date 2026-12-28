@@ -450,7 +450,8 @@ begin
 
   -- Group and member pages: bios, one nickname, and file sizes so the storage meter has something to show.
   update profiles p set bio = b from (values (jay, 'Holds the keys. Usually.'), (kim, 'Takes the photos'), (lee, 'It is always my birthday'), (mx, 'Knows a shortcut')) v(id, b) where p.id = v.id;
-  update group_members set nickname = 'Kimbo' where group_id = g and user_id = kim;
+  update profiles p set birthday = d from (values (jay, date '2000-01-09'), (kim, '2000-07-14'), (lee, '2000-02-29')) v(id, d) where p.id = v.id;
+  update group_members set nickname = 'Kimbo', bio = 'Official photographer, unpaid' where group_id = g and user_id = kim;
   update memories set bytes = 28000000 where group_id = g and kind = 'photo';
 
   -- Voting: the trip has been revealed. On the cabin two friends are done, so your swipes are the third set and unlock the reveal.

@@ -281,6 +281,30 @@ select pg_temp.ok((select count(*) = 0 from fantasy_teams), 'a stranger sees no 
 select pg_temp.act('demo_kim');
 select pg_temp.ok(not exists (select 1 from profiles where username = 'outsider') and exists (select 1 from profiles where username = 'demo_lee'), 'members see each other only');
 
+-- Someone different in every group: name, photo and bio there, else the main ones.
+reset role; update profiles set avatar_url = 'main.jpg', bio = 'Main bio' where username = 'demo_kim'; set local role authenticated;
+select pg_temp.act('demo_kim');
+update group_members set nickname = 'The Shark', avatar_url = 'shark.jpg', bio = 'Never folds' where group_id = pg_temp.id('g') and user_id = auth.uid();
+select pg_temp.act('demo_jay');
+select pg_temp.ok((select name = 'The Shark' and avatar_url = 'shark.jpg' from group_people(pg_temp.id('g')) where id = pg_temp.id('kim')), 'group photo and name');
+select pg_temp.ok((select bio = 'Never folds' from group_members where group_id = pg_temp.id('g') and user_id = pg_temp.id('kim')), 'group mates read the group bio');
+update group_members set bio = 'hacked' where user_id = pg_temp.id('kim');
+select pg_temp.ok((select bio = 'Never folds' from group_members where group_id = pg_temp.id('g') and user_id = pg_temp.id('kim')), 'only your own');
+reset role; update group_members set joined_at = '2020-01-01' where group_id = pg_temp.id('g') and user_id = pg_temp.id('kim'); set local role authenticated;
+select pg_temp.ok((select faces -> 0 = '{"name": "The Shark", "url": "shark.jpg"}' from preview_invite((select invite_code from groups where id = pg_temp.id('g')))), 'the invite shows it too');
+reset role; update group_members set nickname = null, avatar_url = null, bio = null where user_id = pg_temp.id('kim'); set local role authenticated;
+select pg_temp.ok((select avatar_url = 'main.jpg' from group_people(pg_temp.id('g')) where id = pg_temp.id('kim')), 'else the main photo');
+
+-- Birthdays: the day without a year, for people who share a group.
+select pg_temp.act('demo_kim');
+update profiles set birthday = '2000-02-29' where id = auth.uid();
+select pg_temp.fails($$update profiles set birthday = '1999-02-28' where id = auth.uid()$$, 'check constraint');
+select pg_temp.act('demo_jay');
+update profiles set birthday = '2000-01-01' where id = pg_temp.id('kim');
+select pg_temp.ok((select birthday = '2000-02-29' from profiles where id = pg_temp.id('kim')), 'group mates read it, and cannot change it');
+select pg_temp.act('outsider');
+select pg_temp.ok((select count(*) = 0 from profiles where id = pg_temp.id('kim')), 'outsiders do not');
+
 -- Owner: the maker of the group.
 select pg_temp.act('outsider');
 insert into t select 'n', id from create_group('New crew');
